@@ -1,0 +1,32 @@
+# Versioni con cui sono stati misurati i RISULTATI.md (Python 3.12).
+# Docling va tenuto a questa versione: docling_adapter.py cambia alcune sue parti interne
+# (niente codifica delle immagini, niente LibreOffice per gli EMF) e i test lo verificano.
+#
+# Fuori da pip servono LibreOffice e il suo ponte Python, dai pacchetti di sistema:
+#   sudo apt install libreoffice-core libreoffice-writer libreoffice-calc libreoffice-impress python3-uno
+# Misure fatte con LibreOffice 24.2.7.
+
+# documenti e presentazioni (Michele)
+docling==2.156.0
+docling-core==2.110.0
+markitdown[docx,pptx,xlsx,xls]==0.1.10
+pypandoc_binary==1.17          # contiene Pandoc 3.9
+python-docx==1.2.0
+python-pptx==1.0.2
+lxml==6.2.1
+
+# fogli di calcolo (Antonio)
+python-calamine==0.10.0
+openpyxl==3.1.5
+
+# pipeline
+PyYAML==6.0.4
+olefile==0.47
+psutil==7.2.2
+
+# valutazione e test
+markdown-it-py==4.3.0
+rapidfuzz==3.14.7
+apted==1.0.3
+pillow==13.0.0
+pytest==9.2.0
