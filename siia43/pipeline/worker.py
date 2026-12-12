@@ -77,7 +77,9 @@ class _Runner:
         start = time.perf_counter()
         try:
             reply = self._to_office(task) if task.tool == LIBREOFFICE else self._convert(task)
-        except Exception as e:
+        except (KeyboardInterrupt, SystemExit):
+            raise
+        except BaseException as e:      # anche PanicException delle librerie in Rust (calamine), che non è un Exception
             reply = Reply("error", error_class=type(e).__name__, error=" ".join(str(e).split())[:500])
         reply.seconds = time.perf_counter() - start
         reply.peak_mb = peak_mb()

@@ -15,6 +15,7 @@ from typing import Any, get_args
 import yaml
 
 from siia43.contracts import Kind
+from siia43.pipeline.libreoffice import FILTERS
 
 log = logging.getLogger(__name__)
 
@@ -22,7 +23,7 @@ DEFAULT_CONFIG = Path(__file__).parent.parent / "config" / "routing.yaml"
 LIBREOFFICE = "libreoffice"
 _WORD_MAC = b"\xfe\x37\x00"                              # Word 4 e 5 per Macintosh, prima dei file OLE
 _POWERPOINT_ENCRYPTED = b"\xdf\xc4\xd1\xf3"              # headerToken dello stream "Current User"
-_EXTRA_KINDS = ("rtf", "html")                        # li riconosce solo sniff_unknown
+_EXTRA_KINDS = ("xlsb",)                              # lo riconosce solo sniff_unknown
 _KINDS = {k for k in get_args(Kind) if k != "unknown"} | set(_EXTRA_KINDS)
 _LIMITS = ("timeout_s", "memory_mb", "min_text_ratio")
 _CONDITIONS = {
@@ -118,7 +119,7 @@ class Router:
         for tool in raw.get("use") or []:
             name, _, to_kind = tool.partition(":")
             if name == LIBREOFFICE:
-                if to_kind not in _KINDS or to_kind in _EXTRA_KINDS or to_kind in kinds:
+                if to_kind not in FILTERS or to_kind in kinds:
                     raise ConfigError(f"regola {raw}: {tool!r} deve indicare un altro formato di arrivo")
                 steps.append(Step(LIBREOFFICE, to_kind=to_kind, **limits))
             elif to_kind or name not in self.converters:
@@ -166,9 +167,16 @@ _FEATURES = {"notes": has_notes}
 
 
 def sniff_unknown(path: Path) -> str | None:
-    """Riconosce RTF, HTML e vecchi Word per Mac con un'estensione di Office: nei corpora reali capita spesso."""
+    """Riconosce RTF, HTML e vecchi Word per Mac con un'estensione di Office (nei corpora reali capita
+    spesso), e gli Excel binari .xlsb, che la scansione lascia "unknown"."""
     with open(path, "rb") as f:
         head = f.read(2048)
+    if head.startswith(b"PK\x03\x04"):
+        try:
+            with zipfile.ZipFile(path) as z:
+                return "xlsb" if "xl/workbook.bin" in z.namelist() else None
+        except (zipfile.BadZipFile, OSError, ValueError):
+            return None
     if head.startswith(_WORD_MAC):
         return "doc"
     if head.startswith((b"\xff\xfe", b"\xfe\xff")):

@@ -1,12 +1,14 @@
 import zipfile
+from typing import get_args
 
 import pytest
 
-from siia43.contracts import Job
+from siia43.contracts import Job, Kind
 from siia43.pipeline.router import Router
 
+KINDS = [k for k in get_args(Kind) if k != "unknown"]   # ogni formato vuole una regola
 FAKES = {name: {"class": f"siia43.tests.fakes:{cls}"} for name, cls in {
-    "good": "Good", "pid": "Pid", "slow": "Slow", "failing": "Failing", "empty": "Empty", "hanging": "Hanging",
+    "good": "Good", "pid": "Pid", "slow": "Slow", "failing": "Failing", "panicking": "Panicking", "empty": "Empty", "hanging": "Hanging",
     "hanging_child": "HangingChild", "memory_hog": "MemoryHog", "segfault": "Segfault"}.items()}
 
 
@@ -14,9 +16,8 @@ FAKES = {name: {"class": f"siia43.tests.fakes:{cls}"} for name, cls in {
 def fake_router():
     """Router in cui ogni formato usa i convertitori finti indicati."""
     def make(*use, **limits):
-        kinds = ["docx", "odt", "doc", "pptx", "odp", "ppt", "xlsx", "xls", "ods"]
         return Router({"converters": FAKES, "defaults": {"timeout_s": 20, **limits},
-                       "rules": [{"kind": kinds, "use": list(use)}]})
+                       "rules": [{"kind": KINDS, "use": list(use)}]})
     return make
 
 

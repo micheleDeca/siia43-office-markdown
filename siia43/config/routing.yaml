@@ -51,7 +51,18 @@ rules:
     use: [sheets, markitdown, docling]
     timeout_s: 120
     memory_mb: 4096
-  # file che la scansione segna "unknown" ma che sappiamo riconoscere dai primi byte
+  # .xlsb (Excel binario): calamine lo legge, ma senza le celle unite che servono alle intestazioni.
+  # Sono pochi file: passano da LibreOffice (.xlsx), e si leggono direttamente solo se LibreOffice fallisce.
+  - kind: xlsb
+    when: {min_mb: 5}
+    use: ["libreoffice:xlsx", sheets]
+    timeout_s: 600
+    memory_mb: 6144
+  - kind: xlsb
+    use: ["libreoffice:xlsx", sheets]
+    timeout_s: 120
+    memory_mb: 4096
+  # file che la scansione può segnare "unknown" ma che sappiamo riconoscere dai primi byte
   - kind: rtf
     use: ["libreoffice:docx", pandoc]
     memory_mb: 4096

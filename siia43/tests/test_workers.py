@@ -38,7 +38,7 @@ def test_every_job_is_reported_once(make_jobs, fake_router, tmp_path):
 
 
 @pytest.mark.parametrize("bad, error_class", [
-    ("failing", "ValueError"), ("empty", "LowText"), ("segfault", "WorkerCrash"),
+    ("failing", "ValueError"), ("panicking", "Panic"), ("empty", "LowText"), ("segfault", "WorkerCrash"),
     ("hanging", "Timeout"), ("hanging_child", "Timeout"), ("memory_hog", "MemoryLimit")])
 def test_fallback_saves_the_document(make_jobs, fake_router, bad, error_class):
     root, jobs = make_jobs(3)
@@ -114,13 +114,13 @@ from pathlib import Path
 from siia43.contracts import Job
 from siia43.pipeline.router import Router
 from siia43.pipeline.workers import WorkerPool
-from siia43.tests.conftest import FAKES
+from siia43.tests.conftest import FAKES, KINDS
 from siia43.tests.fakes import ListSource
 
 if __name__ == "__main__":
     root = Path(sys.argv[1])
     router = Router({"converters": FAKES, "rules": [{"use": ["hanging_child"], "timeout_s": 300,
-        "kind": ["docx", "odt", "doc", "pptx", "odp", "ppt", "xlsx", "xls", "ods"]}]})
+        "kind": KINDS}]})
     jobs = [Job(i, p, "", "xls", 1) for i, p in enumerate(sorted(root.iterdir()))]
     WorkerPool(root, root.parent / "out", router, workers=4, scratch_root=root.parent).run(ListSource(jobs))
 """
@@ -215,14 +215,14 @@ def test_memory_limits_are_read(tmp_path):
 
 def test_long_idle_workers_are_closed(make_jobs, monkeypatch, tmp_path):
     from siia43.pipeline.router import Router
-    from siia43.tests.conftest import FAKES
+    from siia43.tests.conftest import FAKES, KINDS
     monkeypatch.setattr("siia43.pipeline.workers._IDLE_LIMIT", 0.3)
     root, jobs = make_jobs(1, suffix="docx")
     root, more = make_jobs(1)
     more[0].id = 1
     router = Router({"converters": FAKES, "defaults": {"timeout_s": 2}, "rules": [
         {"kind": "docx", "use": ["hanging", "good"]},
-        {"kind": ["odt", "doc", "pptx", "odp", "ppt", "xlsx", "xls", "ods"], "use": ["good"]}]})
+        {"kind": [k for k in KINDS if k != "docx"], "use": ["good"]}]})
     pool = WorkerPool(root, tmp_path / "out", router, workers=2)
     closed_while_busy = []
     original = pool._discard

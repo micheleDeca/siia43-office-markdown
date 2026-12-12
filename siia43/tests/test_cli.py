@@ -15,7 +15,7 @@ from siia43 import cli
 from siia43.pipeline.log import read
 
 ROOT = Path(__file__).resolve().parents[2]
-KINDS = ["docx", "odt", "doc", "pptx", "odp", "ppt", "xlsx", "xls", "ods"]
+KINDS = ["docx", "odt", "doc", "rtf", "pptx", "odp", "ppt", "xlsx", "xls", "ods", "html"]
 
 
 def _routing(tmp_path, tool="slow", cls="siia43.tests.cli_fakes:Slow"):

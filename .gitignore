@@ -7,6 +7,9 @@ __pycache__/
 # Dati scaricati: pesanti, non nostri e non fidati. Le fonti sono in corpora/LEGGIMI.md
 corpora/*
 !corpora/LEGGIMI.md
+!corpora/enron/
+corpora/enron/*
+!corpora/enron/LEGGIMI.md
 
 # Fogli di riferimento: si tengono annotazioni, campione e Markdown attesi, non i file originali
 riferimento-fogli/*

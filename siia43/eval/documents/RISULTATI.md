@@ -122,6 +122,8 @@ Tre cose che le prove su file veri hanno fatto correggere:
 | doc, rtf | LibreOffice → .docx | LibreOffice → .odt | poi come i .docx |
 | ppt | LibreOffice → .pptx | LibreOffice → .odp | poi come i .pptx |
 
+**Excel binario (.xlsb).** Sugli 11 .xlsb di prova di Apache POI (`corpora/xlsb-poi`) il convertitore dei fogli, letto direttamente con calamine, dà lo stesso Markdown della strada LibreOffice → .xlsx su 8 file, ed è 20-50 volte più veloce (3-6 ms contro 60-290 ms). Però calamine non legge le celle unite dei .xlsb, che servono a propagare le intestazioni. Su un file va in panico, e su un altro LibreOffice scrive 1 e 0 al posto di VERO e FALSO. I .xlsb sono pochi, quindi vince la fedeltà: prima LibreOffice, poi la lettura diretta come riserva. Il file con password va in quarantena come gli altri.
+
 La condizione "con note" (`has: notes` in `routing.yaml`) legge solo `word/footnotes.xml` e `word/endnotes.xml`, o il `content.xml` di un .odt, senza interpretare il documento.
 
 ## 5. Velocità e memoria con molti worker

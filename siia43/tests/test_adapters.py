@@ -150,6 +150,24 @@ def test_whole_pipeline_with_the_shipped_config(office, tmp_path):
     assert sorted(p.name for p in root.iterdir()) == before              # la cartella d'ingresso non si tocca
 
 
+# --- .xlsb ---
+
+@needs_office
+@needs_corpora
+def test_xlsb_files_from_apache_poi(tmp_path):
+    """11 .xlsb pubblici di Apache POI: uno fa andare in panico calamine, uno ha la password."""
+    folder = CORPORA / "xlsb-poi"
+    if not folder.exists():
+        pytest.skip("corpora/xlsb-poi non scaricata")
+    jobs = [Job(i, p.relative_to(folder), f"sha{i}", "unknown", 1) for i, p in enumerate(sorted(folder.iterdir()))]
+    source = ListSource(jobs)
+    WorkerPool(folder, tmp_path / "out", workers=2, scratch_root=tmp_path).run(source)
+    outcomes = {jobs[o.job_id].path.name: o for o in source.outcomes}
+    assert outcomes.pop("protected_passtika.xlsb").error_class == "Encrypted"
+    assert {o.status for o in outcomes.values()} == {"done"}
+    assert {o.tool.split()[0] for o in outcomes.values()} == {"libreoffice"}
+
+
 # --- password ---
 
 @needs_corpora

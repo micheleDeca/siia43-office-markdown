@@ -94,6 +94,17 @@ class Failing:
         raise ValueError("file illeggibile")
 
 
+class Panic(BaseException):
+    """Come pyo3_runtime.PanicException: un errore di una libreria in Rust, che non è un Exception."""
+
+
+class Panicking:
+    name = "panicking"
+
+    def convert(self, path):
+        raise Panic("no entry found for key")
+
+
 class Empty:
     name = "empty"
 
