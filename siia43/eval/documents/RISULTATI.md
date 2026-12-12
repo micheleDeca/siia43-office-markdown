@@ -1,0 +1,184 @@
+# Documenti e presentazioni: risultati a metà lavoro
+
+Misure del 10 e del 12 dicembre 2026 sulla macchina del progetto: 64 CPU, 125 GB, disco `/mnt/dati` virtiofs. Versioni: Docling 2.156.0, Pandoc 3.9, MarkItDown 0.1.10, LibreOffice 24.2.7.2. Tutti i comandi sono in fondo.
+
+## 1. Fedeltà su documenti sintetici
+
+`synth.py` genera 30 documenti e 15 presentazioni (seme 0), ognuno nel formato moderno, in OpenDocument e nel formato legacy fatto con LibreOffice, con il Markdown atteso. I documenti contengono titoli su più livelli, elenchi puntati e numerati annidati fino a tre livelli, tabelle con intestazioni raggruppate, titoli sopra la tabella, celle unite nel corpo, celle con più paragrafi, e caratteri da proteggere (`R&D`, `a < b`, `x|y`). Le presentazioni contengono elenchi su tre livelli, tabelle e note del relatore.
+
+Ogni tool converte i file uno dopo l'altro, già caldo. Per .doc e .ppt il tempo comprende LibreOffice.
+
+| Tipo | Tool | Falliti | Mediana s | p95 s | Testo | Titoli | Elenchi | Tabelle | Media |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| docx | **Docling + adattatore** | 0 | 0.044 | 0.066 | 1.000 | 1.000 | 1.000 | 1.000 | **1.000** |
+| docx | MarkItDown + adattatore | 0 | 0.361 | 0.602 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 |
+| docx | Pandoc + adattatore | 0 | 0.105 | 0.139 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 |
+| docx | Pandoc | 0 | 0.280 | 0.335 | 0.985 | 0.904 | 1.000 | 0.942 | 0.958 |
+| docx | Docling | 0 | 0.052 | 0.074 | 0.996 | 1.000 | 0.833 | 0.942 | 0.943 |
+| docx | MarkItDown | 0 | 0.504 | 0.608 | 0.998 | 0.904 | 1.000 | 0.758 | 0.915 |
+| odt | **Docling + adattatore** | 0 | 0.030 | 0.053 | 1.000 | 1.000 | 1.000 | 1.000 | **1.000** |
+| odt | Pandoc + adattatore | 0 | 0.039 | 0.068 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 |
+| odt | Docling | 0 | 0.033 | 0.056 | 0.998 | 1.000 | 1.000 | 0.942 | 0.985 |
+| odt | Pandoc | 0 | 0.143 | 0.170 | 0.998 | 0.904 | 1.000 | 0.882 | 0.946 |
+| doc | **Docling + adattatore** | 0 | 0.096 | 0.163 | 1.000 | 1.000 | 1.000 | 1.000 | **1.000** |
+| doc | Pandoc + adattatore | 0 | 0.115 | 0.219 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 |
+| doc | MarkItDown + adattatore | 0 | 0.105 | 0.537 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 |
+| pptx | **Docling + adattatore** | 0 | 0.024 | 0.040 | 1.000 | 1.000 | 1.000 | 1.000 | **1.000** |
+| pptx | Docling | 0 | 0.031 | 0.059 | 0.767 | 1.000 | 1.000 | 1.000 | 0.942 |
+| pptx | MarkItDown + adattatore | 0 | 0.019 | 0.026 | 0.985 | 1.000 | 0.000 | 1.000 | 0.746 |
+| pptx | Pandoc + adattatore | 0 | 0.019 | 0.023 | 0.767 | 1.000 | 0.000 | 1.000 | 0.692 |
+| odp | **Docling + adattatore** | 0 | 0.019 | 0.034 | 1.000 | 1.000 | 1.000 | 1.000 | **1.000** |
+| odp | Docling | 0 | 0.019 | 0.043 | 0.767 | 1.000 | 0.874 | 1.000 | 0.910 |
+| ppt | **Docling + adattatore** | 0 | 0.140 | 0.270 | 1.000 | 1.000 | 1.000 | 1.000 | **1.000** |
+| ppt | Pandoc + adattatore | 0 | 0.147 | 0.283 | 0.767 | 1.000 | 0.535 | 1.000 | 0.825 |
+| ppt | MarkItDown + adattatore | 0 | 0.133 | 0.260 | 0.985 | 1.000 | 0.000 | 1.000 | 0.746 |
+
+Alcune righe dei tool senza adattatore sono omesse: sui formati legacy sono come quelle dei formati moderni. La tabella completa si ottiene con il comando in fondo.
+
+Le metriche (`metrics.py`) leggono i due Markdown con lo stesso parser, quindi "* voce" e "- voce" sono uguali:
+
+- **Testo:** 1 meno la distanza di edit normalizzata.
+- **Titoli:** F1 su livello, testo e ordine. Tutti i livelli spostati di uno non sono un errore.
+- **Elenchi:** F1 sulle voci, con profondità e tipo puntato o numerato.
+- **Tabelle:** TEDS medio, con le celle unite ripetute; una tabella mancante vale 0.
+
+Come leggerla:
+
+- **L'1.000 degli adattatori è un tetto, non una misura.** Il generatore contiene i casi che conosciamo, e su quelli abbiamo scritto gli adattatori. La misura su documenti veri è nella sezione 2.
+- Con gli adattatori i tre tool danno lo stesso Markdown. Il tool di riserva non cambia lo stile dell'uscita.
+- Da soli i tool perdono cose diverse:
+  - Pandoc mette il titolo del documento nei metadati, e in Markdown sparisce (Titoli 0,904).
+  - MarkItDown perde le celle unite (Tabelle 0,758).
+  - Docling numera gli elenchi annidati come "2.1." e senza note del relatore perde testo nelle presentazioni (0,767).
+  - MarkItDown e Pandoc appiattiscono gli elenchi delle diapositive (Elenchi 0).
+- Negli .odp e in molti .odt scritti da LibreOffice ogni voce di elenco è un elenco a sé. Senza la ricucitura di `odf_lists.py` Docling perde il terzo livello (Elenchi 0,874 sugli .odp).
+
+## 2. Struttura conservata su .docx veri
+
+Sui documenti veri non c'è un Markdown di riferimento. `recall.py` usa come riferimento l'XML del file stesso: titoli (stili Heading e Title), voci di elenco, testo delle caselle di testo, celle, link esterni, note a piè di pagina e di chiusura. Poi conta quanti arrivano nel Markdown dentro l'elemento giusto. Misura ciò che si perde, non ciò che si aggiunge per errore.
+
+I documenti sono 400: 300 .docx italiani di docx-corpus e 100 .docx di NapierOne.
+
+| Tool | Testo | Caselle di testo | Titoli | Elenchi | Celle | Link | Note | ms mediani |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Pandoc + adattatore | 0.993 | 0.645 | 0.924 | 0.966 | 0.992 | 0.992 | 0.946 | 61 |
+| Docling + adattatore | **1.000** | **0.991** | 0.920 | 0.977 | **1.000** | 0.992 | 0.950 | 127 |
+| MarkItDown + adattatore | 0.999 | 0.917 | 0.983 | 0.979 | 0.993 | 0.969 | 0.995 | 56 |
+| documenti che ne hanno | 400 | 45 | 95 | 231 | 193 | 128 | 65 | |
+
+Gli stessi 400, passati prima a .odt con LibreOffice, misurano i lettori di OpenDocument. Due file LibreOffice non li apre.
+
+| Tool | Testo | Caselle di testo | Titoli | Elenchi | Celle | Link | Note | ms mediani |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Pandoc + adattatore | 0.970 | 0.223 | 0.886 | 0.974 | 0.906 | 0.948 | 0.904 | 35 |
+| Docling + adattatore | **0.995** | **0.991** | 0.824 | **0.999** | **0.949** | **1.000** | **0.977** | 43 |
+
+Come leggerla:
+
+- **Pandoc perde il testo delle caselle di testo**, che compaiono in un documento su nove (45 su 400). La soglia sul testo se ne accorge solo quando manca molto.
+- **Docling conserva i numeri e le lettere veri degli elenchi** ("a) di possedere…", "I) 524/2022"). Pandoc li sostituisce con "1.", "2.", e negli atti amministrativi "lettera a)" è un riferimento.
+- **Solo Pandoc lascia i richiami delle note al loro posto** (`testo[^1]`). Docling ne conserva il testo, che mettiamo in fondo al documento, ma non dice dove stava il richiamo. Le note compaiono in un documento su sei (65 su 400).
+- I titoli mancanti sono quasi tutti paragrafi in stile "Titolo" nel mezzo del documento: Pandoc e Docling li scrivono come testo, MarkItDown come titoli. Non è un difetto: l'autore ha usato lo stile come formattazione.
+- I tempi di questa tabella sono di 16 processi in parallelo sulla stessa macchina, quindi sono più alti di quelli della sezione 1.
+
+## 3. Robustezza su file veri
+
+1.303 file pubblici, convertiti dalla pipeline completa con 16 worker:
+
+- **GovDocs1** (cartella 000): 111 .doc, 88 .ppt, 4 .rtf.
+- **NapierOne** (sottoinsiemi "tiny"): 100 .doc, 100 .docx, 100 .ppt e 100 .pptx, più 100 .doc, 100 .docx e 100 .ppt protetti da password e 100 .docx con l'intestazione rovinata.
+- **docx-corpus:** 300 .docx italiani.
+
+| Gruppo | File | Esito |
+| --- | --- | --- |
+| file leggibili (tutti i gruppi tranne i tre sotto) | 903 | **903 done** |
+| NapierOne PASSWORD (.doc, .docx, .ppt) | 300 | 300 quarantined, Encrypted |
+| NapierOne NOMAGIC (.docx con i primi 4 byte azzerati) | 100 | 100 quarantined, UnsupportedFormat |
+
+| Tool | Tipo | Tentativi | Riusciti | Mediana s | p95 s | Max s | Picco MB |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| docling | docx | 523 | 523 | 0.080 | 0.55 | 5.9 | 861 |
+| pandoc | docx (con note) | 93 | 92 | 0.219 | 1.48 | 3.1 | 813 |
+| docling | pptx | 288 | 288 | 0.081 | 0.29 | 1.5 | 926 |
+| libreoffice | doc → docx | 311 | 211 | 0.152 | 0.88 | 2.1 | 1224 |
+| libreoffice | ppt → pptx | 288 | 188 | 0.432 | 1.17 | 12.6 | 1800 |
+| libreoffice | rtf → docx | 4 | 4 | 0.650 | 0.79 | 0.8 | 877 |
+
+I 200 tentativi falliti di LibreOffice sono i .doc e .ppt con password. Al primo errore la pipeline guarda se il file è cifrato e lo mette in quarantena senza altri tentativi: i file buoni non pagano questo controllo. Il .docx che Pandoc scarta (solo il 68% del testo) passa a Docling. Il picco di LibreOffice comprende le sue librerie condivise.
+
+Tre cose che le prove su file veri hanno fatto correggere:
+
+- **.ppt con password:** si riconoscono dal campo `headerToken` dello stream "Current User", non dallo stream `EncryptedSummary`, che spesso non c'è.
+- **.docx con password:** non sono più archivi ZIP ma contenitori OLE con `EncryptedPackage`. La scansione li vede "unknown", e la pipeline li riconosce prima di dichiararli non supportati.
+- **Word 4 e 5 per Macintosh** salvati con estensione .doc: si riconoscono dai primi byte e LibreOffice li converte. In GovDocs1 sono 2 su 111.
+
+## 4. Le scelte di routing che ne derivano
+
+| Formato | Primo tool | Riserve | Perché |
+| --- | --- | --- | --- |
+| docx, odt | Docling | Pandoc, MarkItDown | perde meno testo, tiene caselle di testo e numeri veri degli elenchi |
+| docx, odt con note | Pandoc, soglia di testo 90% | Docling, MarkItDown | il solo che lascia i richiami delle note al loro posto. Se perde una casella di testo, la soglia passa a Docling |
+| pptx, odp | Docling | MarkItDown | il solo che tiene i livelli degli elenchi e le note del relatore |
+| doc, rtf | LibreOffice → .docx | LibreOffice → .odt | poi come i .docx |
+| ppt | LibreOffice → .pptx | LibreOffice → .odp | poi come i .pptx |
+
+La condizione "con note" (`has: notes` in `routing.yaml`) legge solo `word/footnotes.xml` e `word/endnotes.xml`, o il `content.xml` di un .odt, senza interpretare il documento.
+
+## 5. Velocità e memoria con molti worker
+
+Campione fisso di 240 documenti leggibili dei corpora (docx, doc, pptx e ppt mescolati). Con molti worker si usano più copie del campione, così ogni misura dura abbastanza. "A regime" vuol dire tra il 10% e il 90% dei documenti: senza l'avvio dei worker e senza gli ultimi file lenti, che su 100.000 documenti non si notano. La prova gira in un gruppo di controllo da 100 GB (`systemd-run`).
+
+| Worker | Documenti | Documenti/s a regime | Resa per worker rispetto a 1 | CPU del processo principale |
+| --- | --- | --- | --- | --- |
+| 1 | 240 | 2.4 | – | 3% |
+| 2 | 240 | 3.5 | 72% | 5% |
+| 4 | 480 | 9.9 | 102% | 10% |
+| 8 | 960 | 17.9 | 92% | 22% |
+| 16 | 1920 | 34.8 | 89% | 38% |
+| 32 | 3840 | 63.3 | 81% | 45% |
+| 64 | 7680 | **92.1** | 59% | 58% |
+
+Con 64 worker il picco di memoria è 58,6 GB e la pressione sulla memoria resta a 0. A 92 documenti al secondo, 100.000 documenti di questo tipo si convertono in circa 18 minuti. Sopra i 32 worker la resa scende: con 64 processi la banda di memoria della macchina è satura (una copia di memoria pura è 2 volte più lenta con 64 processi che con 32, e 7 volte più lenta che con uno solo).
+
+Cosa ha portato la velocità da circa 43 a 92 documenti al secondo:
+
+- **Ogni documento si legge una volta sola**, in una copia locale. Il disco virtiofs serve le aperture una alla volta: un file costa 2,6 ms da solo e 145 ms con 64 richieste insieme, e ogni documento veniva aperto più volte.
+- **Docling si prepara una volta nel processo che genera i worker.** La prima conversione apriva 154 file della libreria dal disco lento, in ogni worker.
+- **Pandoc resta acceso** e riceve i documenti su una pipe: circa 5 volte più veloce, uscita identica byte per byte su 898 documenti.
+- **Docling non ricodifica più le immagini in PNG** e non avvia un LibreOffice per ogni immagine EMF: la presentazione più lenta passa da 9,3 s a 0,14 s. Delle immagini teniamo solo il segnaposto.
+
+**La memoria.** Il 10 dicembre una prova a 64 worker, senza limiti sulla memoria totale, ha fatto intervenire `systemd-oomd`, che ha chiuso l'intera sessione dell'utente. Ora la pipeline tiene libero il 20% della memoria (o del tetto di `systemd-run`):
+
+- sotto la riserva non dà lavoro nuovo, chiude i worker fermi e riduce i worker ammessi di un quarto;
+- quando la memoria torna abbondante li rialza piano;
+- sotto metà riserva rimanda il documento più pesante (esito `deferred` nel log), senza contarlo come errore.
+
+Due difetti trovati misurando:
+
+- La memoria di LibreOffice non veniva contata, perché `soffice.bin` nasce da un thread secondario di `oosplash`.
+- I worker fermi di un gruppo restavano vivi mentre lavorava l'altro.
+
+Per le prove grandi conviene comunque un tetto esterno:
+
+```
+systemd-run --user --scope -p MemoryMax=100G -p MemorySwapMax=0 -- python -m siia43.cli run ...
+```
+
+## 6. Cosa manca
+
+- **I 60 documenti e presentazioni annotati a mano.** La sezione 1 è sintetica e la sezione 2 misura solo le perdite. La misura vera di fedeltà, come la sezione 3 di `eval/sheets/RISULTATI.md`, arriva con quelli.
+- **.odt e .odp veri.** Nei corpora scaricati non ce ne sono: NapierOne ha solo .ods, la cartella 000 di GovDocs1 nessuno. Gli .odt della sezione 2 sono fatti con LibreOffice.
+- Docling non dice dove stavano i richiami delle note, e su un paragrafo con una formula ha perso link e barrato. Le note decidono già il tool. Le formule sono in 1 documento su 400.
+
+## Comandi
+
+```
+python -m siia43.eval.documents.synth SINTETICI                        # 30 documenti, 15 presentazioni
+python -m siia43.eval.documents.bench SINTETICI --json bench.json      # sezione 1
+python -m siia43.eval.documents.recall CARTELLA_DOCX                   # sezione 2
+python -m siia43.eval.documents.recall CARTELLA_DOCX --via odt
+python -m siia43.eval.documents.run_folder CORPORA USCITA --workers 16 --kinds doc,docx,ppt,pptx,odt,odp,rtf   # sezione 3
+python -m siia43.eval.documents.scaling CORPORA --workers 1,2,4,8,16,32,64                                      # sezione 5
+```
+
+I corpora sono in `/mnt/dati/semantics/corpora` (vedi `LEGGIMI.md` lì dentro). Le copie di lavoro vanno su un disco locale: di norma `/tmp`.

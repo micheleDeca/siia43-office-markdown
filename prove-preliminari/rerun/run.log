@@ -1,0 +1,41 @@
+{
+ "python": "3.12.3",
+ "machine": "64 CPU logiche, processi fissati su CPU [0,1]",
+ "versions": {
+  "markitdown": "0.1.10",
+  "docling": "2.156.0",
+  "pandoc": "3.9",
+  "python-calamine": "0.10.0"
+ },
+ "date": "2026-12-10 15:34"
+}
+{"tool": "markitdown", "file": "documento.doc", "ok": false, "chars": 0, "error": "UnsupportedFormatException: Could not convert stream to Markdown. No converter attempted a conversion, suggesting that the filetype is simply not supported.", "process_sec": 5.944, "peak_mb": 162, "wall_sec": 6.28}
+{"tool": "pandoc", "file": "documento.doc", "ok": false, "chars": 0, "error": "RuntimeError: Invalid input format! Got \"doc\" but expected one of these: asciidoc, biblatex, bibtex, bits, commonmark, commonmark_x, creole, csljson, csv, djot, docbook, docx, dokuwiki, endnotexml, epub, fb2, gfm, ", "process_sec": 0.111, "peak_mb": 24, "wall_sec": 0.19}
+{"tool": "docling", "file": "documento.doc", "ok": true, "chars": 466, "convert_sec": 0.916, "process_sec": 14.092, "peak_mb": 366, "wall_sec": 14.89}
+{"tool": "markitdown", "file": "documento.docx", "ok": true, "chars": 395, "convert_sec": 0.184, "process_sec": 4.119, "peak_mb": 177, "wall_sec": 4.5}
+{"tool": "pandoc", "file": "documento.docx", "ok": true, "chars": 681, "convert_sec": 0.285, "process_sec": 0.323, "peak_mb": 162, "wall_sec": 0.38}
+{"tool": "docling", "file": "documento.docx", "ok": true, "chars": 466, "convert_sec": 0.188, "process_sec": 9.824, "peak_mb": 370, "wall_sec": 10.57}
+{"tool": "markitdown", "file": "documento.odt", "ok": false, "chars": 0, "error": "UnsupportedFormatException: Could not convert stream to Markdown. No converter attempted a conversion, suggesting that the filetype is simply not supported.", "process_sec": 4.35, "peak_mb": 162, "wall_sec": 4.63}
+{"tool": "pandoc", "file": "documento.odt", "ok": true, "chars": 555, "convert_sec": 0.13, "process_sec": 0.163, "peak_mb": 53, "wall_sec": 0.22}
+{"tool": "docling", "file": "documento.odt", "ok": true, "chars": 466, "convert_sec": 0.197, "process_sec": 9.677, "peak_mb": 366, "wall_sec": 10.42}
+{"tool": "markitdown", "file": "foglio.ods", "ok": false, "chars": 0, "error": "UnsupportedFormatException: Could not convert stream to Markdown. No converter attempted a conversion, suggesting that the filetype is simply not supported.", "process_sec": 4.114, "peak_mb": 162, "wall_sec": 4.54}
+{"tool": "pandoc", "file": "foglio.ods", "ok": false, "chars": 0, "error": "RuntimeError: Invalid input format! Got \"ods\" but expected one of these: asciidoc, biblatex, bibtex, bits, commonmark, commonmark_x, creole, csljson, csv, djot, docbook, docx, dokuwiki, endnotexml, epub, fb2, gfm, ", "process_sec": 0.119, "peak_mb": 24, "wall_sec": 0.17}
+{"tool": "docling", "file": "foglio.ods", "ok": true, "chars": 5101443, "convert_sec": 147.608, "process_sec": 158.048, "peak_mb": 2408, "wall_sec": 159.24}
+{"tool": "calamine", "file": "foglio.ods", "ok": true, "chars": 3991002, "convert_sec": 0.35, "process_sec": 0.388, "peak_mb": 73, "wall_sec": 0.47}
+{"tool": "markitdown", "file": "foglio.xls", "ok": true, "chars": 4044872, "convert_sec": 17.948, "process_sec": 24.387, "peak_mb": 1000, "wall_sec": 25.8}
+{"tool": "pandoc", "file": "foglio.xls", "ok": false, "chars": 0, "error": "RuntimeError: Invalid input format! Got \"xls\" but expected one of these: asciidoc, biblatex, bibtex, bits, commonmark, commonmark_x, creole, csljson, csv, djot, docbook, docx, dokuwiki, endnotexml, epub, fb2, gfm, ", "process_sec": 0.106, "peak_mb": 24, "wall_sec": 0.19}
+{"tool": "docling", "file": "foglio.xls", "ok": true, "chars": 5100716, "convert_sec": 18.962, "process_sec": 31.409, "peak_mb": 1842, "wall_sec": 33.18}
+{"tool": "calamine", "file": "foglio.xls", "ok": true, "chars": 3991002, "convert_sec": 0.188, "process_sec": 0.228, "peak_mb": 78, "wall_sec": 0.3}
+{"tool": "markitdown", "file": "foglio.xlsx", "ok": true, "chars": 4044872, "convert_sec": 19.62, "process_sec": 23.994, "peak_mb": 999, "wall_sec": 25.31}
+{"tool": "pandoc", "file": "foglio.xlsx", "ok": true, "chars": 4651355, "convert_sec": 15.315, "process_sec": 15.414, "peak_mb": 2368, "wall_sec": 15.5}
+{"tool": "docling", "file": "foglio.xlsx", "ok": true, "chars": 5100716, "convert_sec": 16.568, "process_sec": 31.546, "peak_mb": 1833, "wall_sec": 32.39}
+{"tool": "calamine", "file": "foglio.xlsx", "ok": true, "chars": 3991002, "convert_sec": 0.373, "process_sec": 0.451, "peak_mb": 52, "wall_sec": 0.52}
+{"tool": "markitdown", "file": "presentazione.odp", "ok": false, "chars": 0, "error": "UnsupportedFormatException: Could not convert stream to Markdown. No converter attempted a conversion, suggesting that the filetype is simply not supported.", "process_sec": 5.395, "peak_mb": 162, "wall_sec": 5.78}
+{"tool": "pandoc", "file": "presentazione.odp", "ok": false, "chars": 0, "error": "RuntimeError: Invalid input format! Got \"odp\" but expected one of these: asciidoc, biblatex, bibtex, bits, commonmark, commonmark_x, creole, csljson, csv, djot, docbook, docx, dokuwiki, endnotexml, epub, fb2, gfm, ", "process_sec": 0.13, "peak_mb": 24, "wall_sec": 0.19}
+{"tool": "docling", "file": "presentazione.odp", "ok": true, "chars": 203, "convert_sec": 0.197, "process_sec": 11.132, "peak_mb": 369, "wall_sec": 12.26}
+{"tool": "markitdown", "file": "presentazione.ppt", "ok": false, "chars": 0, "error": "UnsupportedFormatException: Could not convert stream to Markdown. No converter attempted a conversion, suggesting that the filetype is simply not supported.", "process_sec": 4.572, "peak_mb": 162, "wall_sec": 4.96}
+{"tool": "pandoc", "file": "presentazione.ppt", "ok": false, "chars": 0, "error": "RuntimeError: Invalid input format! Got \"ppt\" but expected one of these: asciidoc, biblatex, bibtex, bits, commonmark, commonmark_x, creole, csljson, csv, djot, docbook, docx, dokuwiki, endnotexml, epub, fb2, gfm, ", "process_sec": 0.118, "peak_mb": 24, "wall_sec": 0.19}
+{"tool": "docling", "file": "presentazione.ppt", "ok": true, "chars": 203, "convert_sec": 0.998, "process_sec": 12.656, "peak_mb": 368, "wall_sec": 13.63}
+{"tool": "markitdown", "file": "presentazione.pptx", "ok": true, "chars": 264, "convert_sec": 0.023, "process_sec": 5.321, "peak_mb": 162, "wall_sec": 5.63}
+{"tool": "pandoc", "file": "presentazione.pptx", "ok": true, "chars": 183, "convert_sec": 0.106, "process_sec": 0.161, "peak_mb": 27, "wall_sec": 0.24}
+{"tool": "docling", "file": "presentazione.pptx", "ok": true, "chars": 203, "convert_sec": 0.21, "process_sec": 12.635, "peak_mb": 366, "wall_sec": 13.73}

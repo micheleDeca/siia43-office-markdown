@@ -1,0 +1,59 @@
+# Regole del router: quale convertitore usare per ogni formato, e quale di riserva.
+# Formato concordato nella divisione dei compiti: i convertitori si richiamano per nome.
+
+converters:                # nome -> classe che lo implementa, con le sue opzioni
+  docling:
+    class: siia43.converters.documents.docling_adapter:DoclingConverter
+    options: {tables: flat}          # flat = celle unite appiattite, html = tabelle HTML
+  pandoc:
+    class: siia43.converters.documents.pandoc_adapter:PandocConverter
+    options: {tables: flat}
+  markitdown:
+    class: siia43.converters.documents.markitdown_adapter:MarkItDownConverter
+    options: {tables: flat}
+  sheets:                            # di Antonio: finché non c'è, il router usa le riserve
+    class: siia43.converters.sheets:SheetsConverter
+
+defaults:                  # valgono per ogni regola che non li cambia
+  timeout_s: 60            # oltre questo tempo il processo viene ucciso e si passa alla riserva
+  memory_mb: 2048          # idem per la memoria (processo più eventuali figli)
+  min_text_ratio: 0.6      # sotto questa quota di testo originale si prova la riserva
+
+# Per ogni formato vince la prima regola la cui condizione "when" è vera. Condizioni ammesse:
+# min_mb, max_mb, e has: notes (il documento ha note a piè di pagina o di chiusura).
+# "use" elenca i tentativi in ordine. "libreoffice:docx" converte in .docx e riparte
+# dalle regole del nuovo formato.
+rules:
+  # Docling perde meno testo (tiene le caselle di testo, che ha un .docx su dieci) e conserva le
+  # lettere vere degli elenchi. Pandoc è il solo che lascia i richiami delle note al loro posto.
+  # I numeri: eval/documents/RISULTATI.md
+  - kind: [docx, odt]
+    when: {has: notes}
+    use: [pandoc, docling, markitdown]
+    min_text_ratio: 0.9              # se Pandoc perde una casella di testo, meglio Docling
+  - kind: [docx, odt]
+    use: [docling, pandoc, markitdown]
+  - kind: [pptx, odp]
+    use: [docling, markitdown]
+  # LibreOffice con tutte le sue librerie arriva a 1,8 GB su una presentazione grande
+  - kind: doc
+    use: ["libreoffice:docx", "libreoffice:odt"]
+    memory_mb: 4096
+  - kind: ppt
+    use: ["libreoffice:pptx", "libreoffice:odp"]
+    memory_mb: 4096
+  - kind: [xlsx, xls, ods]
+    when: {min_mb: 5}
+    use: [sheets, markitdown, docling]
+    timeout_s: 600
+    memory_mb: 6144
+  - kind: [xlsx, xls, ods]
+    use: [sheets, markitdown, docling]
+    timeout_s: 120
+    memory_mb: 4096
+  # file che la scansione segna "unknown" ma che sappiamo riconoscere dai primi byte
+  - kind: rtf
+    use: ["libreoffice:docx", pandoc]
+    memory_mb: 4096
+  - kind: html
+    use: [pandoc, markitdown]

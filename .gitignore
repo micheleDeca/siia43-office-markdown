@@ -1,0 +1,33 @@
+# Ambiente e cache
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Dati scaricati: pesanti, non nostri e non fidati. Le fonti sono in corpora/LEGGIMI.md
+corpora/*
+!corpora/LEGGIMI.md
+
+# Fogli di riferimento: si tengono annotazioni, campione e Markdown attesi, non i file originali
+riferimento-fogli/*
+!riferimento-fogli/*.md
+!riferimento-fogli/annotazioni.yaml
+!riferimento-fogli/campione.tsv
+
+# Uscite e campioni che gli script rigenerano
+prove-preliminari/rerun/output/
+prove-preliminari/rerun/samples/
+_siia43/
+
+# Documenti d'ufficio sparsi, come il catalogo dei task: non sono codice
+*.doc
+*.docx
+*.odt
+*.rtf
+*.ppt
+*.pptx
+*.odp
+*.xls
+*.xlsx
+*.xlsb
+*.ods

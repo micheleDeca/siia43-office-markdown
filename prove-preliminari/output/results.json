@@ -1,0 +1,130 @@
+[
+ {
+  "file": "documento.doc",
+  "tool": "markitdown",
+  "ok": false,
+  "sec": 0.84,
+  "peak_mb": null,
+  "chars": 0
+ },
+ {
+  "file": "documento.doc",
+  "tool": "pandoc",
+  "ok": false,
+  "sec": 0.11,
+  "peak_mb": null,
+  "chars": 0
+ },
+ {
+  "file": "documento.docx",
+  "tool": "markitdown",
+  "ok": true,
+  "sec": 1.27,
+  "peak_mb": 168,
+  "chars": 394
+ },
+ {
+  "file": "documento.docx",
+  "tool": "pandoc",
+  "ok": true,
+  "sec": 0.29,
+  "peak_mb": 211,
+  "chars": 700
+ },
+ {
+  "file": "documento.odt",
+  "tool": "markitdown",
+  "ok": false,
+  "sec": 1.01,
+  "peak_mb": null,
+  "chars": 0
+ },
+ {
+  "file": "documento.odt",
+  "tool": "pandoc",
+  "ok": true,
+  "sec": 0.17,
+  "peak_mb": 111,
+  "chars": 574
+ },
+ {
+  "file": "foglio.ods",
+  "tool": "markitdown",
+  "ok": false,
+  "sec": 0.95,
+  "peak_mb": null,
+  "chars": 0
+ },
+ {
+  "file": "foglio.ods",
+  "tool": "pandoc",
+  "ok": false,
+  "sec": 0.11,
+  "peak_mb": null,
+  "chars": 0
+ },
+ {
+  "file": "foglio.xls",
+  "tool": "markitdown",
+  "ok": true,
+  "sec": 36.35,
+  "peak_mb": 1023,
+  "chars": 4044873
+ },
+ {
+  "file": "foglio.xls",
+  "tool": "pandoc",
+  "ok": false,
+  "sec": 0.12,
+  "peak_mb": null,
+  "chars": 0
+ },
+ {
+  "file": "foglio.xlsx",
+  "tool": "markitdown",
+  "ok": true,
+  "sec": 34.81,
+  "peak_mb": 1022,
+  "chars": 4044873
+ },
+ {
+  "file": "foglio.xlsx",
+  "tool": "pandoc",
+  "ok": true,
+  "sec": 29.38,
+  "peak_mb": 2402,
+  "chars": 4651356
+ },
+ {
+  "file": "presentazione.odp",
+  "tool": "markitdown",
+  "ok": false,
+  "sec": 0.76,
+  "peak_mb": null,
+  "chars": 0
+ },
+ {
+  "file": "presentazione.odp",
+  "tool": "pandoc",
+  "ok": false,
+  "sec": 0.1,
+  "peak_mb": null,
+  "chars": 0
+ },
+ {
+  "file": "presentazione.pptx",
+  "tool": "markitdown",
+  "ok": true,
+  "sec": 0.89,
+  "peak_mb": 154,
+  "chars": 265
+ },
+ {
+  "file": "presentazione.pptx",
+  "tool": "pandoc",
+  "ok": true,
+  "sec": 0.26,
+  "peak_mb": 79,
+  "chars": 184
+ }
+]

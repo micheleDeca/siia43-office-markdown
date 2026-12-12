@@ -1,0 +1,9 @@
+L'idea del task è semplice: costruire una pipeline che prenda in input una cartella che contiene documenti Office di vario tipo (anche OpenOffice) e generi per ogni documento un file Markdown che riproduca nel modo più fedele possibile la struttura e il contenuto del documento. Nel fare questo dovete tenere conto di diversi aspetti:
+bisogna mantenere il più possibile la struttura del documento di partenza
+deve scalare su un gran numero di documenti (oltre 100K)
+deve essere resiliente agli errori e ad eventuali stop/riavvii, quindi deve loggare tutte le operazioni fatte
+può utilizzare anche tool diversi e decidere in base alla natura del documento quale tool utilizzare
+garantire il massimo delle performance
+Prima di tutto dovreste fare un'analisi dei tool esistenti e capire come integrarli e quali conviene utilizzare.
+ 
+Se ci sono dubbi e domande durante lo sviluppo, potete scrivermi qui in chat e vi rispondo il prima possibile.
