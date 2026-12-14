@@ -3,9 +3,9 @@ import zipfile
 import pytest
 
 from siia43.pipeline.router import ConfigError, Router, has_notes, is_encrypted, sniff_unknown
-from siia43.tests.conftest import FAKES
+from siia43.tests.conftest import FAKES, KINDS
 
-ALL = ["docx", "odt", "doc", "rtf", "pptx", "odp", "ppt", "xlsx", "xls", "ods", "html"]
+ALL = KINDS
 
 
 def tools(steps):
@@ -14,7 +14,7 @@ def tools(steps):
 
 def test_shipped_config_covers_every_format():
     router = Router.from_yaml()
-    assert all(router.plan(kind, 1000) for kind in [*ALL, "rtf", "html", "xlsb"])
+    assert all(router.plan(kind, 1000) for kind in ALL)
     assert tools(router.plan("doc", 1000))[0] == "libreoffice:docx"
     assert tools(router.plan("xlsb", 1000)) == ["libreoffice:xlsx", "sheets"]
 

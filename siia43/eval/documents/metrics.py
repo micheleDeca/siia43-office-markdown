@@ -3,10 +3,16 @@
 I due testi passano dallo stesso parser, quindi "* voce" e "- voce", o "\\_" e "_", sono uguali.
 Tutti i punteggi vanno da 0 a 1.
 
-- text: 1 - distanza di edit normalizzata, sul testo fuori dalle tabelle
+- text: 1 - distanza di edit normalizzata su tutto il testo, celle delle tabelle comprese (una
+  riga di tabella è una riga di testo). Conta anche l'ordine: un blocco spostato costa caro
+- words: F1 sulle parole di tutto il testo, senza guardare l'ordine né la struttura. Dice solo
+  se del testo manca o è in più; non entra nella media del benchmark
 - headings: F1 sui titoli; livello, testo e ordine devono coincidere. Se tutti i livelli sono
   spostati di uno non è un errore: conta la gerarchia, non da che livello parte
 - lists: F1 sulle voci di elenco; profondità, tipo (puntato o numerato), testo e ordine
+
+Nei titoli e nelle voci di elenco un marcatore iniziale ("1.2", "a)", "IV.", "(b)") non conta:
+c'è chi riporta la numerazione del documento nel testo e chi la lascia al Markdown.
 - tables: TEDS medio. Le tabelle si abbinano in ordine; una mancante o in più vale 0
 
 Una metrica è None se l'elemento non c'è in nessuno dei due documenti.
@@ -18,11 +24,16 @@ from apted import APTED
 from apted import Config as AptedConfig
 from lxml import html as lxml_html
 from markdown_it import MarkdownIt
+from collections import Counter
+
 from rapidfuzz.distance import LCSseq, Levenshtein
 
-METRICS = ("text", "headings", "lists", "tables")
+METRICS = ("text", "words", "headings", "lists", "tables")
+AVERAGED = ("text", "headings", "lists", "tables")      # words misura lo stesso testo di text
+_WORD = re.compile(r"\w+")
 _parser = MarkdownIt("commonmark").enable(["table", "strikethrough"])
 _COMMENT = re.compile(r"<!--.*?-->", re.S)
+_MARKER = re.compile(r"^(?:\(?(?:\d+(?:\.\d+)*|[a-zA-Z]|[ivxlcdmIVXLCDM]+)[.)]|\d+(?:\.\d+)+)\s+")
 
 Table = list[list[str]]
 
@@ -90,16 +101,18 @@ def parse(markdown: str) -> Structure:
             if text := _inline(token):
                 out.text.append(text)
                 if heading:
-                    out.headings.append((heading, text))
+                    out.headings.append((heading, _MARKER.sub("", text)))
                 elif lists and pending:
-                    out.items.append((len(lists), lists[-1], text))
+                    out.items.append((len(lists), lists[-1], _MARKER.sub("", text)))
             heading, pending = 0, False
         elif kind in ("fence", "code_block"):
             out.text.append(_clean(token.content))
         elif kind == "html_block":
             source = _COMMENT.sub("", token.content)
             if "<table" in source:
-                out.tables.extend(_html_tables(source))
+                tables = _html_tables(source)
+                out.tables.extend(tables)
+                out.text.extend(" ".join(row) for table in tables for row in table)
             elif text := _clean(re.sub(r"<[^>]*>", " ", source)):
                 out.text.append(text)
         elif kind == "table_open":
@@ -112,6 +125,7 @@ def parse(markdown: str) -> Structure:
                 elif t.type == "table_close":
                     break
             out.tables.append(rows)
+            out.text.extend(" ".join(row) for row in rows)
     return out
 
 
@@ -161,10 +175,19 @@ def _headings_f1(ref: list, got: list) -> float:
     return max(_sequence_f1(ref, [(level + shift, text) for level, text in got]) for shift in (-1, 0, 1))
 
 
+def _words_f1(ref: list[str], got: list[str]) -> float:
+    a, b = (Counter(_WORD.findall(" ".join(t).casefold())) for t in (ref, got))
+    if not a and not b:
+        return 1.0
+    common = sum((a & b).values())
+    return 2 * common / (sum(a.values()) + sum(b.values()))
+
+
 def score(reference: str, markdown: str) -> dict[str, float | None]:
     ref, got = parse(reference), parse(markdown)
     return {
         "text": Levenshtein.normalized_similarity("\n".join(ref.text), "\n".join(got.text)),
+        "words": _words_f1(ref.text, got.text),
         "headings": _headings_f1(ref.headings, got.headings) if ref.headings or got.headings else None,
         "lists": _sequence_f1(ref.items, got.items) if ref.items or got.items else None,
         "tables": _tables_score(ref.tables, got.tables) if ref.tables or got.tables else None,

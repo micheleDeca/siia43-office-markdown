@@ -80,7 +80,8 @@ def test_wrong_extension_uses_the_real_kind(make_jobs, fake_router):
     root, jobs = make_jobs(1, suffix="doc", kind="xls")
     source, _ = run(root, jobs, fake_router("good"))
     out = source.outcomes[0].output_path
-    assert out.name == "file000.doc.md" and out.read_text().startswith("# source.xls")
+    # la copia di lavoro ha il nome del file e l'estensione del tipo vero
+    assert out.name == "file000.doc.md" and out.read_text().startswith("# file000.xls")
 
 
 def test_workers_are_recycled(make_jobs, fake_router):

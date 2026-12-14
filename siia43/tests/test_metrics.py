@@ -16,7 +16,7 @@ def test_syntax_does_not_matter():
 def test_each_metric_sees_its_own_damage(change, metric):
     scores = score(DOC, DOC.replace(*change))
     assert scores[metric] < 1
-    assert all(v == 1 for name, v in scores.items() if name not in (metric, "text", "lists"))
+    assert all(v == 1 for name, v in scores.items() if name not in (metric, "text", "words", "lists"))
 
 
 def test_headings_shifted_together_are_fine():
@@ -27,3 +27,23 @@ def test_headings_shifted_together_are_fine():
 def test_teds_is_symmetric_and_bounded():
     a, b = [["a", "b"], ["1", "2"]], [["a", "b"]]
     assert teds(a, a) == 1 and 0 < teds(a, b) == teds(b, a) < 1
+
+
+def test_numbering_written_in_the_text_does_not_matter():
+    assert score("# 1.2 Scopo\n\n1. a) primo\n2. b) secondo", "# Scopo\n\n1. primo\n2. secondo")["headings"] == 1
+    assert score("- (iv) voce", "- voce")["lists"] == 1
+    assert score("# Scopo del lavoro", "# Fine del lavoro")["headings"] < 1
+
+
+def test_text_does_not_depend_on_what_is_called_a_table():
+    """Una griglia vista come tabella da una parte e come righe di testo dall'altra: nessuna parola persa."""
+    grid = "| Nome | Telefono |\n| --- | --- |\n| Anna | 0123 |\n| Bruno | 0456 |\n"
+    lines = "Nome Telefono\n\nAnna 0123\n\nBruno 0456\n"
+    scores = score(grid, lines)
+    assert scores["words"] == 1 and scores["text"] == 1 and scores["tables"] == 0
+
+
+def test_words_ignore_order_text_does_not():
+    a, b = "Primo blocco di testo.\n\nSecondo blocco, diverso.", "Secondo blocco, diverso.\n\nPrimo blocco di testo."
+    assert score(a, b)["words"] == 1 and score(a, b)["text"] < 1
+    assert score(a, "Primo blocco di testo.")["words"] < 1

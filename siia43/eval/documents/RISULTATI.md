@@ -37,14 +37,15 @@ Alcune righe dei tool senza adattatore sono omesse: sui formati legacy sono come
 
 Le metriche (`metrics.py`) leggono i due Markdown con lo stesso parser, quindi "* voce" e "- voce" sono uguali:
 
-- **Testo:** 1 meno la distanza di edit normalizzata.
+- **Testo:** 1 meno la distanza di edit normalizzata, su tutto il testo, celle delle tabelle comprese. Conta anche l'ordine.
+- **Parole:** F1 sulle parole, senza ordine né struttura: dice solo se manca testo o ce n'è in più. Non entra nella media.
 - **Titoli:** F1 su livello, testo e ordine. Tutti i livelli spostati di uno non sono un errore.
 - **Elenchi:** F1 sulle voci, con profondità e tipo puntato o numerato.
 - **Tabelle:** TEDS medio, con le celle unite ripetute; una tabella mancante vale 0.
 
 Come leggerla:
 
-- **L'1.000 degli adattatori è un tetto, non una misura.** Il generatore contiene i casi che conosciamo, e su quelli abbiamo scritto gli adattatori. La misura su documenti veri è nella sezione 2.
+- **L'1.000 degli adattatori è un tetto, non una misura.** Il generatore contiene i casi che conosciamo, e su quelli abbiamo scritto gli adattatori. La misura su documenti veri è nelle sezioni 2 e 6.
 - Con gli adattatori i tre tool danno lo stesso Markdown. Il tool di riserva non cambia lo stile dell'uscita.
 - Da soli i tool perdono cose diverse:
   - Pandoc mette il titolo del documento nei metadati, e in Markdown sparisce (Titoli 0,904).
@@ -166,9 +167,30 @@ Per le prove grandi conviene comunque un tetto esterno:
 systemd-run --user --scope -p MemoryMax=100G -p MemorySwapMax=0 -- python -m siia43.cli run ...
 ```
 
-## 6. Cosa manca
+## 6. Fedeltà su documenti veri (provvisoria)
 
-- **I 60 documenti e presentazioni annotati a mano.** La sezione 1 è sintetica e la sezione 2 misura solo le perdite. La misura vera di fedeltà, come la sezione 3 di `eval/sheets/RISULTATI.md`, arriva con quelli.
+Sono i 30 file della metà "misura" del campione di `riferimento-documenti/` (20 documenti, 10 presentazioni), ognuno misurato anche nelle due versioni fatte con LibreOffice: 90 conversioni. I riferimenti li ha scritti un agente guardando le pagine, secondo `ANNOTARE.md`. **Sono provvisori finché non è finito il controllo a campione** di 15 file (`revisione.tsv`, `review.py`). La riga è la pipeline intera, con il router e le riserve:
+
+| Tipo | File | Mediana s | Testo | Parole | Titoli | Elenchi | Tabelle | Media |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| docx | 20 | 0,086 | 0,952 | 0,982 | 0,165 | 0,648 | 0,680 | 0,611 |
+| odt | 20 | 0,062 | 0,950 | 0,981 | 0,173 | 0,648 | 0,672 | 0,611 |
+| doc | 20 | 0,332 | 0,952 | 0,982 | 0,165 | 0,648 | 0,666 | 0,608 |
+| pptx | 10 | 0,043 | 0,828 | 0,952 | 0,526 | 0,753 | 0,582 | 0,672 |
+| odp | 10 | 0,251 | 0,572 | 0,750 | 0,242 | 0,765 | 0,443 | 0,505 |
+| ppt | 10 | 0,473 | 0,816 | 0,942 | 0,420 | 0,750 | 0,564 | 0,637 |
+
+Nessun file fallito. Tra i tool usati da soli, Docling con l'adattatore è il migliore su ogni formato e dà gli stessi punteggi della pipeline, a meno di 0,005. Come leggerla:
+
+- **Il testo c'è quasi tutto** (Parole 0,98 sui documenti, 0,95 sulle presentazioni). Testo è più basso perché nelle diapositive l'ordine delle caselle è spesso ambiguo: in reale060 le parole coincidono al 99,9% e Testo vale 0,48, solo per l'ordine.
+- **I titoli sono il problema vero.** Nei 20 documenti i riferimenti hanno 205 titoli, ma solo 90 paragrafi hanno uno stile da titolo, quasi tutti in 2 documenti. Gli altri sono paragrafi brevi in grassetto: i tool li scrivono come `**testo**` e non come titoli. Si può provare a promuoverli nell'adattatore (paragrafo breve, tutto in grassetto, staccato; livello dalla dimensione del carattere), ma va messo a punto sull'altra metà del campione, non su questa.
+- **Le tabelle dipendono da cosa si chiama tabella.** Una griglia allineata con le tabulazioni (reale018) per chi guarda è una tabella, per i tool è testo; al contrario le cornici a una colonna delle diapositive (reale045) per i tool sono tabelle, per chi guarda no.
+- **Gli .odp perdono testo** (Parole 0,75 contro 0,95 dei .pptx da cui sono fatti). Da capire se la perdita è nella conversione di LibreOffice o nella lettura di Docling.
+- La prima versione della metrica Testo guardava solo il testo fuori dalle tabelle, e un disaccordo su cosa è tabella la mandava a 0,07 anche senza parole perse. Ora le celle contano come testo, e c'è la colonna Parole; sui sintetici non cambia nulla (sezione 1).
+
+## 7. Cosa manca
+
+- **Controllo dei riferimenti e seconda metà.** La sezione 6 è provvisoria finché Michele non ha controllato 15 riferimenti; poi vanno scritti i riferimenti della metà "messa a punto", che servono a correggere gli adattatori (titoli in grassetto, cornici a una colonna, .odp).
 - **.odt e .odp veri.** Nei corpora scaricati non ce ne sono: NapierOne ha solo .ods, la cartella 000 di GovDocs1 nessuno. Gli .odt della sezione 2 sono fatti con LibreOffice.
 - Docling non dice dove stavano i richiami delle note, e su un paragrafo con una formula ha perso link e barrato. Le note decidono già il tool. Le formule sono in 1 documento su 400.
 
@@ -181,6 +203,9 @@ python -m siia43.eval.documents.recall CARTELLA_DOCX                   # sezione
 python -m siia43.eval.documents.recall CARTELLA_DOCX --via odt
 python -m siia43.eval.documents.run_folder CORPORA USCITA --workers 16 --kinds doc,docx,ppt,pptx,odt,odp,rtf   # sezione 3
 python -m siia43.eval.documents.scaling CORPORA --workers 1,2,4,8,16,32,64                                      # sezione 5
+python -m siia43.eval.documents.bench riferimento-documenti --half misura --pipeline --json reali.json          # sezione 6
+python -m siia43.eval.documents.review prepara riferimento-documenti    # sceglie i 15 file da controllare
+python -m siia43.eval.documents.review accordo riferimento-documenti    # quanto le correzioni hanno cambiato
 ```
 
 I corpora sono in `/mnt/dati/semantics/corpora` (vedi `LEGGIMI.md` lì dentro). Le copie di lavoro vanno su un disco locale: di norma `/tmp`.

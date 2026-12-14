@@ -57,6 +57,16 @@ class _Attempt:
     kind: str
 
 
+def _local_name(path: Path, kind: str) -> str:
+    """Nome della copia di lavoro: quello originale con l'estensione del tipo reale, entro 255 byte."""
+    stem = Path(path).stem or "documento"
+    room = 255 - len(kind) - 1
+    raw = stem.encode(errors="surrogateescape")
+    if len(raw) > room:
+        stem = raw[:room].decode(errors="ignore") or "documento"
+    return f"{stem}.{kind}"
+
+
 @dataclass
 class _JobState:
     job: Job
@@ -233,8 +243,11 @@ class WorkerPool:
             if is_encrypted(state.source):   # un .docx con password non è più uno ZIP: la scansione lo vede "unknown"
                 return _ENCRYPTED
             return "UnsupportedFormat", f"formato {kind or 'sconosciuto'}"
-        # i convertitori guardano l'estensione: qui è sempre quella del tipo reale
-        state.source = state.source.rename(state.scratch / f"source.{kind}")
+        # i convertitori guardano l'estensione: qui è sempre quella del tipo reale. Il nome resta
+        # quello del file, perché un campo "nome del file" lo scrive nel testo; la cartella a parte
+        # evita che coincida con i file intermedi
+        (state.scratch / "in").mkdir()
+        state.source = state.source.rename(state.scratch / "in" / _local_name(job.path, kind))
         state.queue.extend(_Attempt(s, state.source, kind) for s in steps)
         return None
 

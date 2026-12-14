@@ -128,6 +128,45 @@ def test_legacy_round_trip(office, docling, tmp_path):
 
 
 @needs_office
+def test_pdf_export_for_annotation(office, tmp_path):
+    """Una pagina per diapositiva, nascoste comprese, e le note del relatore di ognuna."""
+    from pptx import Presentation
+    deck = Presentation()
+    for i in range(3):
+        slide = deck.slides.add_slide(deck.slide_layouts[1])
+        slide.shapes.title.text = f"Diapositiva {i + 1}"
+    deck.slides[0].notes_slide.notes_text_frame.text = "nota uno"
+    deck.slides[1]._element.set("show", "0")
+    deck.save(tmp_path / "p.pptx")
+    assert office.export_pdf(tmp_path / "p.pptx", tmp_path / "p.pdf") == ["nota uno", "", ""]
+    if shutil.which("pdftotext"):
+        import subprocess
+        pages = subprocess.run(["pdftotext", tmp_path / "p.pdf", "-"], capture_output=True, text=True).stdout.split("\f")
+        assert [p.strip() for p in pages[:3]] == ["Diapositiva 1", "Diapositiva 2", "Diapositiva 3"]
+    make_document(tmp_path / "d.docx", random.Random(4))
+    assert office.export_pdf(tmp_path / "d.docx", tmp_path / "d.pdf") is None
+    assert (tmp_path / "d.pdf").read_bytes().startswith(b"%PDF")
+
+
+@needs_office
+def test_file_name_fields_show_no_path(office, tmp_path):
+    """LibreOffice ricalcola il campo all'apertura: il percorso sarebbe quello della copia di lavoro."""
+    import zipfile
+    from docx.oxml.ns import nsdecls
+    folder = tmp_path / "copia di lavoro"
+    folder.mkdir()
+    document = Document()
+    paragraph = document.add_paragraph("Riferimento: ")
+    paragraph._p.append(parse_xml(f'<w:fldSimple {nsdecls("w")} w:instr=" FILENAME \\p ">'
+                                  '<w:r><w:t>C:\\vecchio\\Relazione finale.docx</w:t></w:r></w:fldSimple>'))
+    document.save(folder / "Relazione finale.docx")
+    office.convert(folder / "Relazione finale.docx", tmp_path / "out.odt", "odt")
+    content = zipfile.ZipFile(tmp_path / "out.odt").read("content.xml").decode()
+    assert "<text:file-name" in content and "Relazione finale.docx" in content
+    assert str(folder) not in content and "vecchio" not in content
+
+
+@needs_office
 def test_damaged_legacy_file(office, tmp_path):
     (tmp_path / "x.doc").write_bytes(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"\0" * 600)
     with pytest.raises(OfficeError):

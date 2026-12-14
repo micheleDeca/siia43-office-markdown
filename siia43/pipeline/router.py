@@ -23,8 +23,7 @@ DEFAULT_CONFIG = Path(__file__).parent.parent / "config" / "routing.yaml"
 LIBREOFFICE = "libreoffice"
 _WORD_MAC = b"\xfe\x37\x00"                              # Word 4 e 5 per Macintosh, prima dei file OLE
 _POWERPOINT_ENCRYPTED = b"\xdf\xc4\xd1\xf3"              # headerToken dello stream "Current User"
-_EXTRA_KINDS = ("xlsb",)                              # lo riconosce solo sniff_unknown
-_KINDS = {k for k in get_args(Kind) if k != "unknown"} | set(_EXTRA_KINDS)
+_KINDS = {k for k in get_args(Kind) if k != "unknown"}
 _LIMITS = ("timeout_s", "memory_mb", "min_text_ratio")
 _CONDITIONS = {
     "min_mb": lambda size, limit: size >= limit * 1e6,
@@ -93,7 +92,7 @@ class Router:
         for name in missing:
             del self.converters[name]
 
-        for kind in sorted(_KINDS - set(_EXTRA_KINDS)):
+        for kind in sorted(_KINDS):
             if not any(kind in r.kinds and not r.when for r in self._rules):
                 raise ConfigError(f"manca una regola senza condizioni per il formato {kind!r}")
 
@@ -168,7 +167,8 @@ _FEATURES = {"notes": has_notes}
 
 def sniff_unknown(path: Path) -> str | None:
     """Riconosce RTF, HTML e vecchi Word per Mac con un'estensione di Office (nei corpora reali capita
-    spesso), e gli Excel binari .xlsb, che la scansione lascia "unknown"."""
+    spesso), e gli Excel binari .xlsb. La scansione li riconosce già; qui servono per i file che
+    arrivano comunque "unknown"."""
     with open(path, "rb") as f:
         head = f.read(2048)
     if head.startswith(b"PK\x03\x04"):

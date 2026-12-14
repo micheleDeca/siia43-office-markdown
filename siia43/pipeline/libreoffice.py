@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 FILTERS = {
@@ -34,6 +35,26 @@ def _import_uno():
         except ImportError as e:
             raise OfficeError(f"modulo uno non disponibile (pacchetto python3-uno): {e}") from e
     return uno
+
+
+_NAME_AND_EXT = 3      # com.sun.star.text.FilenameDisplayFormat.NAME_AND_EXT
+
+
+def _file_names_without_path(document) -> None:
+    """I campi "nome del file" mostrano solo nome ed estensione, mai il percorso.
+
+    LibreOffice li ricalcola all'apertura: con il percorso scriverebbero nel Markdown quello della
+    copia di lavoro (/tmp/siia43-run-…/job-N/…), diverso a ogni esecuzione e nostro, non del
+    documento. Il nome invece è quello originale: il pool dà alla copia il nome del file.
+    """
+    fields = getattr(document, "getTextFields", None)    # solo i documenti di testo hanno campi
+    if fields is None:
+        return
+    found = fields().createEnumeration()
+    while found.hasMoreElements():
+        field = found.nextElement()
+        if field.supportsService("com.sun.star.text.TextField.FileName"):
+            field.setPropertyValue("FileFormat", _NAME_AND_EXT)
 
 
 class Office:
@@ -81,7 +102,8 @@ class Office:
         prop.Name, prop.Value = name, value
         return prop
 
-    def convert(self, source: Path, target: Path, kind: str) -> None:
+    @contextmanager
+    def _open(self, source: Path):
         document = self._desktop.loadComponentFromURL(source.resolve().as_uri(), "_blank", 0, (
             self._property("Hidden", True),
             self._property("ReadOnly", True),
@@ -91,11 +113,39 @@ class Office:
         if document is None:
             raise OfficeError("LibreOffice non riesce ad aprire il file")
         try:
-            document.storeToURL(target.resolve().as_uri(), (self._property("FilterName", FILTERS[kind]),))
+            yield document
         finally:
             document.close(True)
+
+    def convert(self, source: Path, target: Path, kind: str) -> None:
+        with self._open(source) as document:
+            _file_names_without_path(document)
+            document.storeToURL(target.resolve().as_uri(), (self._property("FilterName", FILTERS[kind]),))
         if not target.exists() or target.stat().st_size == 0:
             raise OfficeError("LibreOffice non ha scritto nulla")
+
+    def export_pdf(self, source: Path, target: Path) -> list[str] | None:
+        """PDF del documento, per guardarlo pagina per pagina (eval/documents/sample.py).
+
+        Per le presentazioni il PDF ha una pagina per diapositiva, nascoste comprese, e si
+        restituisce il testo delle note del relatore di ogni diapositiva ("" se non ne ha).
+        """
+        with self._open(source) as document:
+            _file_names_without_path(document)
+            slides = document.supportsService("com.sun.star.presentation.PresentationDocument")
+            options = (self._property("ExportHiddenSlides", True),) if slides else ()
+            document.storeToURL(target.resolve().as_uri(), (
+                self._property("FilterName", "impress_pdf_Export" if slides else "writer_pdf_Export"),
+                self._property("FilterData", self._uno.Any("[]com.sun.star.beans.PropertyValue", options))))
+            if not slides:
+                return None
+            pages, notes = document.getDrawPages(), []
+            for i in range(pages.getCount()):
+                page = pages.getByIndex(i).getNotesPage()
+                texts = [page.getByIndex(j).getString() for j in range(page.getCount())
+                         if page.getByIndex(j).getShapeType() == "com.sun.star.presentation.NotesShape"]
+                notes.append("\n".join(t.strip() for t in texts if t.strip()))
+            return notes
 
     def close(self) -> None:
         try:
