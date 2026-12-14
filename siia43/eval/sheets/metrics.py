@@ -58,19 +58,32 @@ class LogicalTable:
         return all(not h or _LETTERS.fullmatch(h) or _UNNAMED.fullmatch(h) for h in self.header)
 
 
+def _sections(markdown: str) -> list[str]:
+    """Il Markdown diviso ai titoli del livello più alto presente: un pezzo per foglio."""
+    levels = [len(m.group(1)) for m in re.finditer(r"^(#{1,6}) ", markdown, re.M)]
+    if not levels:
+        return [markdown]
+    return re.split(rf"^(?={'#' * min(levels)} )", markdown, flags=re.M)
+
+
 def tables(markdown: str) -> list[LogicalTable]:
-    """Tabelle dell'uscita, normalizzate, con le parti consecutive della stessa tabella ricucite."""
+    """Tabelle dell'uscita, normalizzate, con le parti consecutive della stessa tabella ricucite.
+
+    Si ricuce solo dentro lo stesso foglio: due fogli con la stessa intestazione restano due tabelle."""
     out: list[LogicalTable] = []
-    for raw in parse(markdown).tables:
-        if not raw:
-            continue
-        header = [norm(h) for h in raw[0]]
-        header = ["" if _UNNAMED.fullmatch(h) else h for h in header]
-        rows = [[norm(c) for c in row] for row in raw[1:]]
-        if out and out[-1].header == header:
-            out[-1].rows.extend(rows)           # parte successiva: intestazione ripetuta
-        else:
-            out.append(LogicalTable(header, rows))
+    for section in _sections(markdown):
+        last = None
+        for raw in parse(section).tables:
+            if not raw:
+                continue
+            header = [norm(h) for h in raw[0]]
+            header = ["" if _UNNAMED.fullmatch(h) else h for h in header]
+            rows = [[norm(c) for c in row] for row in raw[1:]]
+            if last is not None and last.header == header:
+                last.rows.extend(rows)          # parte successiva: intestazione ripetuta
+            else:
+                last = LogicalTable(header, rows)
+                out.append(last)
     return out
 
 

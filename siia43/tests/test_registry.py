@@ -65,9 +65,11 @@ def test_sniff_kind(tmp_path):
     assert sniff_kind(_zip(tmp_path / "b.xls", ["xl/workbook.xml"])) == "xlsx"       # estensione sbagliata
     assert sniff_kind(_zip(tmp_path / "c", ["ppt/presentation.xml"])) == "pptx"
     assert sniff_kind(_zip(tmp_path / "d.ods", ["content.xml"], "application/vnd.oasis.opendocument.spreadsheet")) == "ods"
-    assert sniff_kind(_zip(tmp_path / "e.xlsb", ["xl/workbook.bin"])) == "unknown"
+    assert sniff_kind(_zip(tmp_path / "e.xlsb", ["xl/workbook.bin"])) == "xlsb"
     (tmp_path / "f.doc").write_text("{\\rtf1 testo}")
-    assert sniff_kind(tmp_path / "f.doc") == "unknown"          # l'RTF lo riconosce il worker
+    assert sniff_kind(tmp_path / "f.doc") == "rtf"
+    (tmp_path / "h.xls").write_text("<!DOCTYPE html><html><body>x</body></html>")
+    assert sniff_kind(tmp_path / "h.xls") == "html"
     (tmp_path / "g.docx").write_bytes(b"PK\x03\x04 rotto")
     assert sniff_kind(tmp_path / "g.docx") == "unknown"
 

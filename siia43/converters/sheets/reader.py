@@ -46,8 +46,25 @@ class Workbook:
     warnings: list[str] = field(default_factory=list)
 
 
+class CalaminePanic(RuntimeError):
+    """calamine è andato in panico. pyo3 lo solleva come PanicException, che deriva da BaseException
+    e sfugge a ogni "except Exception": qui diventa un errore normale."""
+
+
 def read_workbook(path: Path) -> Workbook:
     path = Path(path)
+    try:
+        return _read_workbook(path)
+    except BaseException as e:
+        if type(e).__name__ != "PanicException":
+            raise
+        if path.suffix.lower() not in (".xlsx", ".xlsm"):
+            raise CalaminePanic(f"calamine: {e}") from e
+        warnings = [f"calamine in panico ({e}); letto con openpyxl"[:300]]
+        return Workbook(read_with_openpyxl(path, {}, warnings), warnings)
+
+
+def _read_workbook(path: Path) -> Workbook:
     suffix = path.suffix.lower()
     warnings: list[str] = []
     ods_merges: dict[str, list[Merge]] = {}

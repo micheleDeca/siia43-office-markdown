@@ -33,16 +33,33 @@ python -m siia43.cli report USCITA
 - File `unknown` con estensione d'ufficio (RTF, HTML travestiti, .docx cifrati, .xlsb) vanno ai worker: li riconoscono `sniff_unknown` e `is_encrypted`. I file non d'ufficio sono `skipped` e non si aprono.
 - La cartella di uscita non può stare dentro quella di ingresso (la CLI si rifiuta).
 
-## Punti aperti da decidere insieme
+## Punti decisi insieme (11–14 dicembre)
 
-1. `Kind` non ha `rtf` e `html`, che però hanno regole in `routing.yaml`: oggi arrivano come `unknown` e funzionano grazie a `sniff_unknown`. Va bene così o li aggiungiamo a `contracts.py`?
-2. `.xlsb`: nessun convertitore lo legge, finisce in quarantena come `UnsupportedFormat`. Si potrebbe passare da LibreOffice (xlsb → xlsx).
-3. `routing.yaml` cita `eval/documents/RISULTATI.md`, che non c'è ancora.
-4. Non c'è ancora un repository git: i corpora e `riferimento-fogli/` (file originali) non vanno caricati, le annotazioni `.md` sì.
-5. Il disco `/mnt/dati` è virtiofs: la prima scansione di Enron (15.929 file, 1,9 GB) richiede circa 2 minuti per leggere e fare l'impronta, la seconda 1,5 s. Anche la copia dei file nello scratch dei worker passa da lì.
-6. Il campione di 1.000 file per l'integrazione: proposta 400 fogli (Enron, NapierOne, GovDocs), 600 documenti e presentazioni (docx-corpus, GovDocs, NapierOne, compresi i PASSWORD e NOMAGIC).
+1. `rtf`, `html` e `xlsb` sono in `Kind`; `scan.py` li riconosce subito dai primi byte (con `sniff_unknown` di Michele) e l'estensione `.xlsb` è tra quelle d'ufficio.
+2. `.xlsb`: LibreOffice in .xlsx e poi il convertitore dei fogli; se LibreOffice fallisce, lettura diretta.
+3. `eval/documents/RISULTATI.md` c'è.
+4. Repository git in `/mnt/dati/semantics`, tutti e due su `main`, ognuno aggiunge solo i propri file.
+5. Disco lento: le copie di lavoro del pool stanno in `/tmp`; i tempi della prima scansione si riportano a parte.
+6. Campione: `eval/campione_integrazione.py`, 1.000 file con seme fisso.
+
+## Prova d'integrazione (14 dicembre 2026)
+
+Campione di 1.000 file (`python -m siia43.eval.campione_integrazione /mnt/dati/semantics/campione-integrazione`): 411 fogli (Enron, NapierOne, GovDocs1, gli 11 .xlsb di Apache POI) e 589 documenti e presentazioni (docx-corpus, NapierOne compresi 60 file con password e 20 NOMAGIC, GovDocs1 compresi i 4 .rtf). 32 worker, tetto di memoria 100 GB.
+
+| Prova | Risultato |
+| --- | --- |
+| Prima passata | 1.000 file in 41 s (24 file/s): 919 convertiti, 81 in quarantena, uscita 0 |
+| Quarantena | 61 `Encrypted` (i 60 con password e il .xlsb con password), 20 `UnsupportedFormat` (i NOMAGIC): tutti e soli quelli attesi |
+| Strade del router | fogli: 400 dal convertitore dei fogli, 10 .xlsb via LibreOffice + fogli, nessuno alle riserve; .docx: 185 Docling, 40 Pandoc (note a piè di pagina); .doc: 99 LibreOffice + Docling, 11 LibreOffice + Pandoc; .ppt e .rtf: LibreOffice + Docling; .pptx: Docling |
+| Seconda passata | scansione 0,25 s, niente da rifare |
+| Ctrl-C a 300 esiti | arresto ordinato in 8 s, uscita 1, i job presi tornano in coda senza costi |
+| `kill -9` a 600 esiti, worker compresi | nessun processo rimasto; alla ripresa 102 file rimessi in coda, nessuno in quarantena |
+| Ripresa fino alla fine | stessi stati della prima passata per tutti i 1.000 file, nessun file convertito due volte, 917 Markdown su 919 identici byte per byte |
+
+I 2 Markdown diversi sono .doc di NapierOne con un campo "nome del file": LibreOffice lo aggiorna e ci scrive il percorso della copia di lavoro (`/tmp/siia43-run-…/job-541/source.doc`), che cambia a ogni esecuzione. È da correggere nel pool LibreOffice (nome originale nella copia di lavoro, o campi non aggiornati).
 
 ## Lavoro di Antonio ancora da fare (seconda metà)
 
-- Prova di interruzione e ripresa su larga scala.
+- Prova di interruzione e ripresa su larga scala (oltre 100.000 file, quando ci sono i corpora).
+- Le cause d'errore rimaste nel convertitore dei fogli (`eval/sheets/RISULTATI.md`, sezione 3).
 - Capitolo della relazione.

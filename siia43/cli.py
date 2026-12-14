@@ -116,7 +116,7 @@ def cmd_scan(args) -> int:
 
 def cmd_run(args) -> int:
     from siia43.pipeline.router import Router          # import qui: scan e report non caricano i worker
-    from siia43.pipeline.workers import WorkerPool
+    from siia43.pipeline.workers import WorkerError, WorkerPool
 
     input_root, output_root, state = _paths(args)
     with _lock(state), JsonLog(state / "log.jsonl") as log:
@@ -155,7 +155,9 @@ def cmd_run(args) -> int:
             pool.run(source)
         except BaseException as e:
             reason = f"{type(e).__name__}: {e}"[:500]
-            crashed = not isinstance(e, KeyboardInterrupt)     # il secondo Ctrl-C non è colpa dei file
+            # il secondo Ctrl-C non è colpa dei file, e nemmeno i worker che non partono (WorkerError:
+            # libreria mancante, ambiente rotto): i job presi tornano in coda senza contare un'interruzione
+            crashed = not isinstance(e, (KeyboardInterrupt, WorkerError))
             raise
         finally:
             for s, handler in previous.items():

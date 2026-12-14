@@ -16,11 +16,21 @@ riferimento-fogli/*
 !riferimento-fogli/*.md
 !riferimento-fogli/annotazioni.yaml
 !riferimento-fogli/campione.tsv
+!riferimento-fogli/divisione.tsv
+
+# Documenti di riferimento: stessa regola; originali, versioni e pagine si rigenerano con sample.py
+riferimento-documenti/*
+!riferimento-documenti/*.md
+!riferimento-documenti/campione.tsv
+!riferimento-documenti/revisione.tsv
+!riferimento-documenti/agente/
 
 # Uscite e campioni che gli script rigenerano
 prove-preliminari/rerun/output/
 prove-preliminari/rerun/samples/
 _siia43/
+campione-integrazione/
+uscita-integrazione/
 
 # Documenti d'ufficio sparsi, come il catalogo dei task: non sono codice
 *.doc

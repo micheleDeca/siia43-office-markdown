@@ -20,9 +20,11 @@ from typing import Iterator
 
 import olefile
 
+from siia43.pipeline.router import sniff_unknown
+
 OFFICE_EXTENSIONS = frozenset(
     "doc dot docx docm dotx dotm odt ott rtf "
-    "xls xlt xlsx xlsm xltx xltm ods ots "
+    "xls xlt xlsx xlsm xltx xltm xlsb ods ots "
     "ppt pps pot pptx pptm ppsx potx odp otp".split())
 _OLE = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
 _OOXML = (("word/", "docx"), ("xl/", "xlsx"), ("ppt/", "pptx"))
@@ -73,8 +75,8 @@ def _walk(folder: Path, prefix: str) -> Iterator[Entry]:
 def sniff_kind(path: Path) -> str:
     """Tipo reale del file. "unknown" se non è un formato d'ufficio che sappiamo riconoscere.
 
-    Per "unknown" i worker fanno un secondo controllo (RTF, HTML, Word per Mac, file cifrati):
-    vedi router.sniff_unknown e router.is_encrypted.
+    RTF, HTML e Word per Mac si riconoscono con router.sniff_unknown, lo stesso controllo dei worker.
+    Per "unknown" i worker controllano ancora se il file è cifrato (router.is_encrypted).
     """
     try:
         with open(path, "rb") as f:
@@ -88,9 +90,10 @@ def sniff_kind(path: Path) -> str:
                 if "mimetype" in names:
                     return _ODF.get(z.read("mimetype").decode("ascii", "ignore").strip(), "unknown")
                 if "xl/workbook.bin" in names:
-                    return "unknown"                       # .xlsb: nessun convertitore lo legge
+                    return "xlsb"                          # Excel binario: passa da LibreOffice
                 return next((kind for prefix, kind in _OOXML if any(n.startswith(prefix) for n in names)),
                             "unknown")
+        return sniff_unknown(path) or "unknown"           # RTF, HTML, Word per Mac con estensione d'ufficio
     except (OSError, zipfile.BadZipFile, ValueError, KeyError, RuntimeError):
         pass                                               # rovinato: lo dirà il convertitore
     return "unknown"

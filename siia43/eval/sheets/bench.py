@@ -187,8 +187,14 @@ def main() -> None:
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--timeout", type=int, default=300)
     p.add_argument("--json", type=Path, help="dove salvare righe e riepilogo")
+    p.add_argument("--subset", help="solo i file con questo insieme in CARTELLA/divisione.tsv "
+                                    "(messa-a-punto o misura)")
     args = p.parse_args()
     files = sorted(f for f in args.folder.rglob("*") if f.suffix[1:].lower() in KINDS and f.is_file())
+    if args.subset:
+        chosen = {line.split("\t")[0] for line in (args.folder / "divisione.tsv").read_text().splitlines()
+                  if not line.startswith("#") and line.rstrip().endswith("\t" + args.subset)}
+        files = [f for f in files if f.name in chosen]
     if args.limit:
         rng = random.Random(args.seed)
         by_kind = {k: [f for f in files if f.suffix[1:].lower() == k] for k in KINDS}

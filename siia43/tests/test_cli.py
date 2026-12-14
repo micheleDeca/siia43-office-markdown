@@ -13,9 +13,9 @@ import yaml
 
 from siia43 import cli
 from siia43.pipeline.log import read
+from siia43.tests.conftest import KINDS          # ogni formato di Kind vuole una regola
 
 ROOT = Path(__file__).resolve().parents[2]
-KINDS = ["docx", "odt", "doc", "rtf", "pptx", "odp", "ppt", "xlsx", "xls", "ods", "html"]
 
 
 def _routing(tmp_path, tool="slow", cls="siia43.tests.cli_fakes:Slow"):
@@ -122,3 +122,34 @@ def test_refuses_output_inside_input(tmp_path):
     root = _workbooks(tmp_path / "in", 1)
     with pytest.raises(SystemExit):
         cli.main(["scan", str(root), str(root / "out")])
+
+
+class _PoolThatCannotStart:
+    """Come WorkerPool quando i worker non partono: prende i job e solleva WorkerError."""
+
+    def __init__(self, *args, **kwargs):
+        pass
+
+    def run(self, source):
+        from siia43.pipeline.workers import WorkerError
+        source.next_jobs(3)
+        raise WorkerError("libreria mancante")
+
+    def stop(self):
+        pass
+
+
+def test_worker_error_does_not_count_as_interruption(tmp_path, monkeypatch):
+    """Un problema d'ambiente non è colpa dei file: rilanciando più volte non vanno in quarantena."""
+    import sqlite3
+
+    from siia43.pipeline import workers
+    monkeypatch.setattr(workers, "WorkerPool", _PoolThatCannotStart)
+    root = _workbooks(tmp_path / "in", 3)
+    routing, out = _routing(tmp_path), tmp_path / "out"
+    for _ in range(4):                                   # più di max_interrupts (3)
+        with pytest.raises(workers.WorkerError):
+            cli.main(["run", str(root), str(out), "--workers", "2", "--routing", str(routing)])
+    db = sqlite3.connect(out / "_siia43" / "registry.sqlite")
+    rows = db.execute("SELECT status, interrupts, attempt FROM files WHERE status != 'skipped'").fetchall()
+    assert rows == [("todo", 0, 0)] * 3

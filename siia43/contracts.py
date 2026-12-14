@@ -5,12 +5,14 @@ d'accordo tutti e due.
 
 12 dicembre 2026: aggiunti "rtf" e "html" a Kind, proposta di Antonio accettata da Michele
 ("Punti da decidere con Michele", punto 1).
+14 dicembre 2026: aggiunto "xlsb", proposta di Michele ("Stato del progetto per Antonio", punto 2):
+così il resoconto conta gli Excel binari a parte.
 """
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal, Protocol
 
-Kind = Literal["docx", "odt", "doc", "rtf", "pptx", "odp", "ppt", "xlsx", "xls", "ods", "html", "unknown"]
+Kind = Literal["docx", "odt", "doc", "rtf", "pptx", "odp", "ppt", "xlsx", "xls", "ods", "xlsb", "html", "unknown"]
 
 
 @dataclass

@@ -217,3 +217,70 @@ def test_broken_file_raises(tmp_path):
     path.write_bytes(b"PK\x03\x04 non sono uno zip")
     with pytest.raises(Exception):
         SheetsConverter().convert(path)
+
+
+class PanicException(BaseException):
+    """Come pyo3_runtime.PanicException: non deriva da Exception."""
+
+
+def test_calamine_panic_becomes_normal_error(tmp_path, monkeypatch):
+    from siia43.converters.sheets import reader
+
+    def panic(_path):
+        raise PanicException("no entry found for key")
+    monkeypatch.setattr(reader.calamine.CalamineWorkbook, "from_path", panic)
+    xlsx = _book(tmp_path / "a.xlsx", lambda wb: wb.active.append(["nome", "valore"]))
+    result = SheetsConverter().convert(xlsx)                      # .xlsx: si rilegge con openpyxl
+    assert "| nome | valore |" in result.markdown and "panico" in " ".join(result.warnings)
+    (tmp_path / "b.xls").write_bytes(b"x")
+    with pytest.raises(reader.CalaminePanic):                    # gli altri: un errore normale
+        SheetsConverter().convert(tmp_path / "b.xls")
+
+
+def test_titles_and_group_row_without_merges(tmp_path):
+    """Due righe di titolo attaccate, poi gruppi scritti una volta sola sopra i nomi di colonna."""
+    def fill(wb):
+        ws = wb.active
+        ws.append(["Tabella 1.3 Popolazione e nascite"])
+        ws.append(["per area, 2003"])
+        ws.append([None, "Popolazione", None, "Nascite", None])
+        ws.append(["Area", "Maschi", "Femmine", "Numero", "Tasso"])
+        ws.append(["Puglia", 1900, 2000, 30, 7.5])
+        ws.append(["Lazio", 2800, 2900, 45, 8.1])
+    md = SheetsConverter().convert(_book(tmp_path / "t.xlsx", fill)).markdown
+    assert "| Area | Popolazione · Maschi | Popolazione · Femmine | Nascite · Numero | Nascite · Tasso |" in md
+    assert "Tabella 1.3 Popolazione e nascite" in md and "| Puglia | 1900 |" in md
+
+
+def test_header_separated_by_blank_row(tmp_path):
+    def fill(wb):
+        ws = wb.active
+        ws.append(["Data", "Prezzo", "Volume"])
+        ws.append([])
+        ws.append([dt.date(2001, 2, 20), 262.61, 9200])
+        ws.append([dt.date(2001, 2, 19), 262.12, 13200])
+        ws.append([dt.date(2001, 2, 18), 261.52, 23280])
+    md = SheetsConverter().convert(_book(tmp_path / "b.xlsx", fill)).markdown
+    assert "| Data | Prezzo | Volume |" in md and "| 2001-02-20 | 262.61 | 9200 |" in md
+
+
+def test_note_above_header_is_a_title(tmp_path):
+    def fill(wb):
+        ws = wb.active
+        ws["C1"] = "*vedi il foglio dei codici"
+        ws.append(["N", "Nome", "Ore"])
+        ws.append([1, "Rossi", 0.5])
+        ws.append([2, "Bianchi", 1.2])
+    md = SheetsConverter().convert(_book(tmp_path / "n.xlsx", fill)).markdown
+    assert "| N | Nome | Ore |" in md and "*vedi il foglio dei codici" in md
+
+
+def test_first_data_row_of_text_is_not_a_subheader(tmp_path):
+    def fill(wb):
+        ws = wb.active
+        ws.append(["Codice", "Nome", "Zona", "Quantità"])
+        ws.append(["DMOJAVE", "Mojave Pipeline", "CA", None])
+        ws.append(["DPGE", "Pacific Gas", "CA", 16450])
+        ws.append(["DSWG", "Southwest Gas", "NV", 1200])
+    md = SheetsConverter().convert(_book(tmp_path / "s.xlsx", fill)).markdown
+    assert "| Codice | Nome | Zona | Quantità |" in md and "| DMOJAVE | Mojave Pipeline | CA |  |" in md
