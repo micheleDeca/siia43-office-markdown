@@ -59,9 +59,9 @@ I 60 sono divisi a caso in due metà con la stessa proporzione di tipi (`divisio
 
 | Tool | Tipo | File | Falliti | Mediana s | p95 s | Picco MB | Celle | Intestazioni | Valori | Tabelle | Fogli | TEDS |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| sheets (nostro) | xlsx | 15 | 0 | 0.011 | 0.17 | 89 | 0.515 | 0.511 | 0.997 | 0.693 | 1.000 | 0.786 |
-| sheets (nostro) | xls | 7 | 0 | 0.004 | 0.10 | 89 | 0.621 | 0.470 | 0.995 | 0.581 | 1.000 | 0.660 |
-| sheets (nostro) | ods | 8 | 0 | 0.047 | 0.76 | 89 | 0.626 | 0.636 | 1.000 | 0.793 | 1.000 | 0.842 |
+| sheets (nostro) | xlsx | 15 | 0 | 0.013 | 0.18 | 90 | 0.541 | 0.526 | 0.996 | 0.726 | 1.000 | 0.812 |
+| sheets (nostro) | xls | 7 | 0 | 0.004 | 0.10 | 90 | 0.625 | 0.517 | 0.995 | 0.629 | 1.000 | 0.665 |
+| sheets (nostro) | ods | 8 | 0 | 0.048 | 0.75 | 90 | 0.626 | 0.636 | 1.000 | 0.856 | 1.000 | 0.842 |
 | MarkItDown | xlsx | 15 | 0 | 0.151 | 16.23 | 877 | 0.213 | 0.229 | 0.987 | 0.899 | 0.965 | 0.670 |
 | MarkItDown | xls | 7 | 0 | 0.080 | 2.99 | 877 | 0.292 | 0.143 | 0.899 | 0.638 | 1.000 | 0.518 |
 | Docling | xlsx | 15 | 0 | 0.129 | 58.24 | 1500 | 0.323 | 0.405 | 0.932 | 0.285 | 0.000 | 0.651 |
@@ -71,14 +71,14 @@ Gli adattatori di MarkItDown e Docling danno gli stessi numeri del tool da solo,
 
 ### Prima e dopo le correzioni
 
-Celle al posto giusto, media per file, con la stessa metrica (il "prima" è il convertitore del 12 dicembre):
+Celle al posto giusto, media per file, con la stessa metrica. Le correzioni sono state fatte in due giri, il 14 dicembre:
 
-| Insieme | Prima | Dopo |
-| --- | --- | --- |
-| messa a punto (30) | 0.561 | 0.734 |
-| misura (30) | 0.443 | 0.570 |
+| Insieme | 12 dicembre | Primo giro | Secondo giro |
+| --- | --- | --- | --- |
+| messa a punto (30) | 0.561 | 0.734 | 0.846 |
+| misura (30) | 0.443 | 0.570 | 0.583 |
 
-Le correzioni (`converters/sheets/layout.py`), tutte regole generali:
+Le correzioni (`converters/sheets/layout.py` e `values.py`), tutte regole generali. Primo giro:
 
 1. **Titoli su più righe e note sopra l'intestazione.** Fino a tre righe di un'etichetta sola sono titolo se sotto c'è una riga piena; una nota sola in qualunque colonna è titolo se sotto c'è un'intestazione.
 2. **Righe di gruppo senza celle unite** ("Live births" sopra "Number" e "Rate"): la riga dei gruppi entra nell'intestazione, le ripetizioni sotto ("Number", "Rate", "Number"...) si giudicano insieme al gruppo, e il gruppo vale per le colonne vuote alla sua destra che hanno un nome più in basso.
@@ -86,21 +86,39 @@ Le correzioni (`converters/sheets/layout.py`), tutte regole generali:
 4. **Intestazione separata dai dati da una riga vuota:** un blocco di sole etichette subito sopra una tabella, entro due righe, diventa la sua intestazione se copre metà delle colonne di numeri.
 5. **Colonne vuote tra i gruppi:** unendo blocchi affiancati, i pezzi che stanno tutti dentro l'unione entrano nell'unione invece di impedirla.
 
-I fogli sintetici restano a 1,000 (sezione 1) e su 3.000 file Enron a caso tempi e memoria non cambiano (mediana 8 ms, picco 176 MB; 3 file non letti per collegamenti esterni rotti, che nella pipeline passano alle riserve).
+Secondo giro:
+
+6. **Celle di soli spazi** contano come vuote: non tengono insieme blocchi diversi e non diventano colonne.
+7. **Un testo solo sopra una fila di date** ("Dates" sopra 02/10, 03/10...) è il gruppo di quelle colonne, non un titolo.
+8. **Intestazioni staccate, casi in più:** l'intestazione più larga dei dati (colonne a destra quasi vuote) allarga la tabella; tra intestazione e dati ci può essere un'etichetta di sezione; l'intestazione può essere l'ultima riga del blocco dei titoli; nelle tabelle di soli testi vale un blocco di etichette sulle stesse colonne, con l'ultima riga di nomi tutti diversi.
+9. **Sezioni e totali:** una tabella che riprende dopo una riga vuota con un'etichetta di sezione ("NHS board areas") e dati come quelli di prima è la stessa tabella; così le righe dei totali (una o due righe con le colonne in mezzo vuote) e le etichette rimaste accanto ai loro valori ("Subtotal"). Un pezzo che comincia con un'intestazione sua è invece una tabella nuova.
+10. **Colonne spaziatrici:** colonne vuote larghe una, messe a intervalli regolari (almeno 3 e almeno metà dei salti), non separano tabelle.
+11. **Intestazioni su più righe con etichette ripetute** ("Gross" su ogni colonna sopra "Oct · YTD", "Avg · Spend"): righe di sole etichette, distinte solo nei nomi composti, sopra i numeri.
+12. **Gruppi a destra di un'intestazione con celle unite in verticale** ("San Juan · Bondad Station · Qty"): si uniscono alla tabella anche se i dati a destra sono radi. Unendo blocchi affiancati non contano i titoli e le note di una cella sola.
+13. **"Etichetta:" seguita dal suo valore** in una riga d'intestazione ("Today is: 2014-09-04") è un campo, non due nomi di colonna: va sopra la tabella come testo, se nella riga restano almeno due nomi veri.
+
+I fogli sintetici restano a 1,000 con i semi 0 e 1, tutti i test passano, e su 3.000 file Enron a caso tempi e memoria non cambiano (mediana 7 ms, picco 176 MB; 3 file non letti per collegamenti esterni rotti, che nella pipeline passano alle riserve). La prova d'integrazione sui 1.000 file dà lo stesso esito di prima.
 
 Come leggerla:
 
-- **Questa è la misura vera, ed è molto sotto il tetto della sezione 1.** Il nostro resta il migliore su tutte le metriche di struttura (celle al posto giusto 0,52–0,63 contro 0,20–0,32), tiene quasi tutti i valori (0,99–1,00) e non fallisce mai, ma circa metà delle celle non sta ancora sotto l'intestazione giusta.
+- **Questa è la misura vera, ed è molto sotto il tetto della sezione 1.** Il nostro resta il migliore su tutte le metriche di struttura (celle al posto giusto 0,54–0,63 contro 0,20–0,32), tiene quasi tutti i valori (0,99–1,00) e non fallisce mai, ma circa metà delle celle non sta ancora sotto l'intestazione giusta.
+- **Il secondo giro rende molto meno sulla misura che sulla messa a punto** (+0,013 contro +0,112): buona parte delle regole nuove copre forme che nella metà di misura sono rare. È il motivo per cui la divisione serve, e il numero da citare è quello della misura.
 - La metrica Celle è severa: se il nome di una colonna non coincide, tutte le celle di quella colonna contano come perse. Un errore sull'intestazione azzera la tabella.
-- Sui 30 file di misura: 13 sono sopra 0,9 (quasi tutti tabelle semplici, molti .ods di dati aperti), 10 sotto 0,1.
-- **Una cautela onesta:** le quattro cause qui sotto sono state viste sui 60 file prima di dividerli, e due degli esempi (015 e 050) sono finiti nella metà di misura. Le correzioni non li hanno risolti (restano a 0) e non sono state ritoccate per farlo; la metà di misura non è stata guardata mentre si correggeva.
+- Sui 30 file di misura: 14 sono sopra 0,9 (quasi tutti tabelle semplici, molti .ods di dati aperti), 9 sotto 0,1.
 - Pandoc qui apre i .xlsx (sono scritti da Excel, non da openpyxl), ma ne ricava poca struttura.
+
+Cautele, per onestà:
+
+- Le quattro cause del primo giro sono state viste sui 60 file prima di dividerli, e due degli esempi (015 e 050) sono finiti nella metà di misura. Le correzioni non li hanno risolti (restano a 0) e non sono state ritoccate per farlo.
+- La metà di misura è stata misurata tre volte: dopo il primo giro (0,570), a metà del secondo (0,550) e alla fine (0,583). A metà del secondo giro un file di misura era sceso da 1 a 0. Quel file non è stato aperto: la causa (una riga di soli spazi tra intestazione e dati in una tabella di soli testi, resa vuota dalla regola 6) è stata trovata confrontando la versione vecchia e la nuova su 1.500 fogli Enron, NapierOne e GovDocs1 senza riferimento. Poi è stata corretta con la regola 8 e un test. Il numero finale ha quindi visto la metà di misura una volta in più di quanto vorrebbe una divisione pulita.
+- Il criterio 3 di `ANNOTARE.md` dice che un'etichetta di gruppo copre le colonne sotto anche senza cella unita, ma in alcuni riferimenti l'opzione `spread` non è stata messa dove il criterio la vorrebbe (per esempio "Dates" in 007, che per questo resta a 0,35). I riferimenti non sono stati corretti per non adattarli al convertitore.
 
 Cosa resta, sulla metà di misura:
 
-1. **Fogli-modulo e cruscotti** (011, 014, 028): la tabella viene spezzata in molte piccole (011: 92 contro 8) o diversi blocchi vengono uniti. Una regola generale qui rischia di fare più danni che altro.
+1. **Fogli-modulo e cruscotti** (011, 014, 028): la tabella viene spezzata in molte piccole (011: 73 contro 8) o diversi blocchi vengono uniti. Una regola generale qui rischia di fare più danni che altro.
 2. **Intestazioni a pannelli e a marcatori** (044, 056, 058): pannelli affiancati con un'area per gruppo di colonne, o tabelle incrociate con codici di riga.
-3. **Intestazioni con titolo unito in verticale o riga vuota sotto** (015, 020, 050): casi delle cause 1 e 2 che le nuove regole non coprono.
+3. **Intestazioni con titolo unito in verticale o riga vuota sotto** (015, 020, 050): casi che le regole non coprono.
+4. **Intestazioni da rendiconto molto alte** (anche nella messa a punto: 025 ha 9 righe d'intestazione, 027 ha prezzi e numeri dentro l'intestazione): oltre il limite di 4 righe, e con numeri non distinguibili dai dati.
 
 ## Limiti noti
 

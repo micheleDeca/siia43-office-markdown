@@ -284,3 +284,103 @@ def test_first_data_row_of_text_is_not_a_subheader(tmp_path):
         ws.append(["DSWG", "Southwest Gas", "NV", 1200])
     md = SheetsConverter().convert(_book(tmp_path / "s.xlsx", fill)).markdown
     assert "| Codice | Nome | Zona | Quantità |" in md and "| DMOJAVE | Mojave Pipeline | CA |  |" in md
+
+
+def test_blank_strings_are_empty_cells(tmp_path):
+    """Una cella con solo spazi non tiene insieme due blocchi e non diventa una colonna."""
+    def fill(wb):
+        ws = wb.active
+        ws["A1"], ws["B1"] = "Rapporto mensile", "   "
+        ws.append([])
+        ws.append(["Voce", "Importo"])
+        ws.append(["Affitto", 900])
+        ws.append(["Luce", 80])
+    md = SheetsConverter().convert(_book(tmp_path / "w.xlsx", fill)).markdown
+    assert "**Rapporto mensile**" in md and "| Voce | Importo |" in md
+
+
+def test_text_group_over_dates(tmp_path):
+    """"Date" scritto una volta sopra una fila di date è il gruppo di quelle colonne, non un titolo."""
+    def fill(wb):
+        ws = wb.active
+        ws["C1"] = "Date"
+        ws.append(["Codice", "Lavoro", dt.date(2000, 10, 2), dt.date(2000, 10, 3)])
+        ws.append([297314, "Revisione", "X", None])
+        ws.append([297315, "Collaudo", None, "X"])
+    md = SheetsConverter().convert(_book(tmp_path / "d.xlsx", fill)).markdown
+    assert "| Codice | Lavoro | Date · 2000-10-02 | Date · 2000-10-03 |" in md
+
+
+def test_spacer_columns_and_repeated_group_labels(tmp_path):
+    """Una colonna vuota tra ogni colonna di dati non spezza la tabella; "Lordo" ripetuto su ogni colonna
+    è un'intestazione su più righe, distinta solo nei nomi composti."""
+    def fill(wb):
+        ws = wb.active
+        ws.append([None, None, "Lordo", None, "Lordo", None, "Lordo", None, "Lordo"])
+        ws.append(["Reparto", None, "Ott", None, "Media", None, "Nov", None, "Dic"])
+        ws.append(["Nord", None, 746, None, 74.6, None, 807, None, 944])
+        ws.append(["Sud", None, 225, None, 22.5, None, 91, None, 42])
+        ws.append(["Est", None, 270, None, 27.0, None, 223, None, 195])
+    md = SheetsConverter().convert(_book(tmp_path / "s.xlsx", fill)).markdown
+    assert "| Reparto | Lordo · Ott | Lordo · Media | Lordo · Nov | Lordo · Dic |" in md
+    assert md.count("\n| --- ") == 1
+
+
+def test_sections_and_totals_stay_in_the_table(tmp_path):
+    """Intestazione, riga vuota, etichetta di sezione, dati, totali con le colonne in mezzo vuote:
+    una tabella sola."""
+    def fill(wb):
+        ws = wb.active
+        ws.append(["N", "Voce", "Fornitore", "Importo", "Pagato"])
+        ws.append([])
+        ws.append([None, "Spese trasferibili"])
+        ws.append([])
+        ws.append([3, "Progetto", "Studio Rossi", 37800, 0])
+        ws.append([4, "Sondaggi", "Geo Srl", 2150, 0])
+        ws.append([])
+        ws.append([None, "Subtotale", None, 39950, 0])
+        ws.append([])
+        ws.append([None, "Spese non trasferibili"])
+        ws.append([1, "Terreno", "Bianchi", 15000, 15000])
+        ws.append([2, "Architetto", "Verdi", 23600, 2375])
+    md = SheetsConverter().convert(_book(tmp_path / "t.xlsx", fill)).markdown
+    assert "| N | Voce | Fornitore | Importo | Pagato |" in md
+    assert "|  | Subtotale |  | 39950 | 0 |" in md and "| 2 | Architetto | Verdi | 23600 | 2375 |" in md
+    assert md.count("\n| --- ") == 1
+
+
+def test_header_at_the_bottom_of_the_title_block(tmp_path):
+    def fill(wb):
+        ws = wb.active
+        ws["C1"] = "Nomina gas del giorno"
+        ws["C2"], ws["D2"] = "Prezzo", 3.805
+        ws["C3"], ws["D3"], ws["E3"] = "Unità 1", "Unità 2", "Totale MW"
+        ws.append([])
+        ws.append(["h 6", None, 0, 0, 354])
+        ws.append(["h 7", None, 0, 10, 482])
+    md = SheetsConverter().convert(_book(tmp_path / "h.xlsx", fill)).markdown
+    assert "| A | Unità 1 | Unità 2 | Totale MW |" in md and "| h 7 | 0 | 10 | 482 |" in md
+
+
+def test_label_with_colon_and_its_value_are_not_column_names(tmp_path):
+    def fill(wb):
+        ws = wb.active
+        ws.append([None, "Oggi è:", dt.date(2014, 9, 4), "Oggi", "Ieri"])
+        ws.append(["Ovest", "Allen", None, -167867.7, 574857.3])
+        ws.append(["Est", "Grigsby", None, 104116.7, -3920811.8])
+    md = SheetsConverter().convert(_book(tmp_path / "c.xlsx", fill)).markdown
+    assert "| A | B | C | Oggi | Ieri |" in md
+
+
+def test_text_table_header_separated_by_blank_row(tmp_path):
+    """Tabella di soli testi con l'intestazione staccata da una riga di spazi: resta una tabella con nomi."""
+    def fill(wb):
+        ws = wb.active
+        ws.append(["Ragione sociale", "Tipo", "Sigla"])
+        ws.append(["  ", " ", ""])
+        ws.append(["Adams Marketing", "tutti", "ADAMS"])
+        ws.append(["AEC Storage", "fisico", "AECSTO"])
+        ws.append(["AIG Trading", "tutti", "AIGTRA"])
+    md = SheetsConverter().convert(_book(tmp_path / "x.xlsx", fill)).markdown
+    assert "| Ragione sociale | Tipo | Sigla |" in md and "| AEC Storage | fisico | AECSTO |" in md
+    assert md.count("\n| --- ") == 1

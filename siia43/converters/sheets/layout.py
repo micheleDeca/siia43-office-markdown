@@ -137,12 +137,17 @@ def analyse(sheet: Sheet) -> tuple[Grid, list[Text | Table]]:
         if _is_text(grid, b):
             texts.append(Text(b.r0, b.c0, b.r1, b.c1, _lines(grid, b.r0, b.r1, b.c0, b.c1)))
             continue
-        previous = next((t for t in reversed(tables) if (t.c0, t.c1) == (b.c0, b.c1)), None)
+        # una tabella che riprende sotto, nelle stesse colonne; o una o due righe in parte di esse (i totali)
+        previous = next((t for t in reversed(tables) if t.r1 < b.r0 and ((t.c0, t.c1) == (b.c0, b.c1) or
+                         (t.c0 <= b.c0 and b.c1 <= t.c1 and b.r1 - b.r0 < 2))), None)
         if previous and _continues(grid, previous, b):
             previous.segments.append((b.r0, b.r1))
             previous.r1 = b.r1
         else:
             tables.append(Table(b.r0, b.c0, b.r1, b.c1, segments=[(b.r0, b.r1)]))
+    # i testi rimasti dentro una tabella ricucita ("Subtotal" accanto ai suoi valori) ne fanno parte
+    texts = [t for t in texts if not any(x.c0 <= t.c0 and t.c1 <= x.c1 and
+                                         any(a <= t.r0 and t.r1 <= b for a, b in x.segments) for x in tables)]
 
     _attach_headers(grid, tables, texts)
     for text in sorted(texts, key=lambda t: -t.r0):       # dal basso: titolo e sottotitolo si sommano
@@ -159,8 +164,10 @@ def analyse(sheet: Sheet) -> tuple[Grid, list[Text | Table]]:
 
 
 def _labels_only(grid: Grid, r0: int, r1: int, c0: int, c1: int) -> bool:
+    """Solo etichette, per lo più diverse tra loro: "XXXX" ripetuto in fila è un dato, non un nome."""
     cells = [grid.raw(r, c) for r in range(r0, r1 + 1) for c in grid.anchors(r, c0, c1)]
-    return bool(cells) and all(_text_label(v) and len(fmt(v)) <= _HEADER_MAX_CHARS for v in cells)
+    return (bool(cells) and all(is_label(v) and len(fmt(v)) <= _HEADER_MAX_CHARS for v in cells)
+            and 2 * len({fmt(v).casefold() for v in cells}) >= len(cells))
 
 
 def _attach_headers(grid: Grid, tables: list[Table], texts: list[Text]) -> None:
@@ -169,6 +176,8 @@ def _attach_headers(grid: Grid, tables: list[Table], texts: list[Text]) -> None:
     I blocchi di sole etichette (al massimo _MAX_HEADER_ROWS righe) subito sopra una tabella, entro
     _MAX_GAP righe vuote e dentro le sue colonne, ne diventano l'intestazione se coprono almeno metà
     delle colonne con numeri e se la tabella non ha già un'intestazione sua nella prima riga.
+    Un'intestazione più larga dei dati (colonne a destra quasi vuote, tagliate via) allarga la
+    tabella, e i pezzi che finiscono dentro il nuovo rettangolo ne fanno parte.
     """
     for table in sorted(tables, key=lambda t: t.r0):
         rows = [r for a, b in table.segments for r in range(a, b + 1) if grid.used(r, table.c0, table.c1)]
@@ -176,21 +185,93 @@ def _attach_headers(grid: Grid, tables: list[Table], texts: list[Text]) -> None:
             continue
         cols = sorted({c for r in rows for c in grid.used(r, table.c0, table.c1)})
         numeric = _numeric_cols(grid, rows, cols)
-        if not numeric or _header_like(grid, rows[0], cols, rows[1:], first=True):
+        if not numeric:                             # tabella di soli testi: ogni riga sembra un'intestazione,
+            _text_header_above(grid, table, cols, texts, tables)    # vale solo una riga di nomi sulle stesse
+            continue                                                 # colonne
+        if _header_like(grid, rows[0], cols, rows[1:], first=True):
             continue
-        above = [b for b in [*texts, *tables]
-                 if b is not table and 1 <= table.r0 - b.r1 - 1 <= _MAX_GAP and b.r1 - b.r0 < _MAX_HEADER_ROWS
-                 and table.c0 <= b.c0 and b.c1 <= table.c1 and _labels_only(grid, b.r0, b.r1, b.c0, b.c1)]
-        if not above:
+        found = _header_above(grid, table, table.r0, [], numeric, texts, tables)
+        if found is None:                           # l'intestazione è l'ultima riga del blocco dei titoli?
+            found = _header_tail(grid, table, numeric, texts, tables)
+            if found is not None:
+                continue
+        if found is None:                           # tra intestazione e dati c'è un'etichetta di sezione?
+            section = [t for t in texts if 1 <= table.r0 - t.r1 - 1 <= _MAX_GAP and t.r0 == t.r1
+                       and table.c0 <= t.c0 and t.c1 <= table.c1 and len(grid.anchors(t.r0, t.c0, t.c1)) == 1]
+            if section:
+                found = _header_above(grid, table, section[0].r0, section[:1], numeric, texts, tables)
+        if found is None:
             continue
-        r0, r1 = min(b.r0 for b in above), max(b.r1 for b in above)
-        covered = {c for r in range(r0, r1 + 1) for c in grid.used(r, table.c0, table.c1)}
-        if 2 * len(numeric & covered) < len(numeric):
-            continue
-        for b in above:
+        above, inside, section, (r0, r1, c0, c1) = found
+        for b in [*above, *inside, *section]:
             (texts if isinstance(b, Text) else tables).remove(b)
-        table.segments.insert(0, (r0, r1))
-        table.r0 = r0
+        table.segments[:0] = [(r0, r1), *((t.r0, t.r1) for t in section)]
+        table.r0, table.c0, table.c1 = r0, c0, c1
+
+
+def _text_header_above(grid: Grid, table: Table, cols: list[int], texts: list[Text], tables: list[Table]) -> None:
+    """Sopra una tabella di soli testi, entro _MAX_GAP righe vuote, un blocco di sole etichette (fino a
+    _MAX_HEADER_ROWS righe) sulle stesse colonne, con l'ultima riga fatta di nomi tutti diversi: è la
+    sua intestazione, staccata da una riga vuota."""
+    for b in tables:
+        if b is table or b.r1 - b.r0 >= _MAX_HEADER_ROWS or not 1 <= table.r0 - b.r1 - 1 <= _MAX_GAP:
+            continue
+        if grid.used(b.r1, b.c0, b.c1) == cols and (b.c0, b.c1) == (table.c0, table.c1) and \
+                len(cols) >= 2 and _labels_only(grid, b.r0, b.r1, b.c0, b.c1) and \
+                len({fmt(grid.value(b.r1, c)).casefold() for c in cols}) == len(cols):
+            tables.remove(b)
+            table.segments.insert(0, (b.r0, b.r1))
+            table.r0 = b.r0
+            return
+
+
+def _header_tail(grid: Grid, table: Table, numeric: set[int], texts: list[Text], tables: list[Table]):
+    """Il blocco subito sopra finisce con una riga di sole etichette sopra le colonne con i numeri,
+    mentre le sue righe prima sono titoli e note: quella riga è l'intestazione della tabella sotto."""
+    for b in [*texts, *tables]:
+        r = b.r1
+        if b is table or not 1 <= table.r0 - r - 1 <= _MAX_GAP or b.r0 == r \
+                or not (table.c0 <= b.c0 and b.c1 <= table.c1):
+            continue
+        cells = grid.anchors(r, b.c0, b.c1)
+        if len(cells) < 2 or not _labels_only(grid, r, r, b.c0, b.c1) or 2 * len(numeric & set(cells)) < len(numeric):
+            continue
+        rest = [x for x in range(b.r0, r) if grid.used(x, b.c0, b.c1)]
+        if not rest:
+            continue
+        if isinstance(b, Text):
+            b.r1, b.lines = rest[-1], _lines(grid, b.r0, rest[-1], b.c0, b.c1)
+        else:
+            b.segments = [(x, min(y, rest[-1])) for x, y in b.segments if x <= rest[-1]]
+            b.r1 = rest[-1]
+        table.segments.insert(0, (r, r))
+        table.r0 = r
+        return True
+    return None
+
+
+def _header_above(grid: Grid, table: Table, top: int, section: list[Text], numeric: set[int],
+                  texts: list[Text], tables: list[Table]):
+    """Il blocco d'intestazione sopra la riga top, se c'è: (blocchi, pezzi assorbiti, sezione, rettangolo)."""
+    above = [b for b in [*texts, *tables]
+             if b is not table and b not in section and 1 <= top - b.r1 - 1 <= _MAX_GAP
+             and b.r1 - b.r0 < _MAX_HEADER_ROWS
+             and b.c0 <= table.c1 and table.c0 <= b.c1 and _labels_only(grid, b.r0, b.r1, b.c0, b.c1)]
+    wide = [b for b in above if b.c0 <= table.c0 and table.c1 <= b.c1 and (b.c0, b.c1) != (table.c0, table.c1)]
+    above = wide[:1] if wide else [b for b in above if table.c0 <= b.c0 and b.c1 <= table.c1]
+    if not above:
+        return None
+    r0, r1 = min(b.r0 for b in above), max(b.r1 for b in above)
+    c0, c1 = min(table.c0, *(b.c0 for b in above)), max(table.c1, *(b.c1 for b in above))
+    covered = {c for r in range(r0, r1 + 1) for c in grid.used(r, c0, c1)}
+    if 2 * len(numeric & covered) < len(numeric):
+        return None
+    box = Block(r0, c0, table.r1, c1)
+    inside = [b for b in [*texts, *tables] if b is not table and b not in above and b not in section
+              and _overlaps(box, Block(b.r0, b.c0, b.r1, b.c1))]
+    if any(not _inside(Block(b.r0, b.c0, b.r1, b.c1), box) for b in inside):
+        return None                                 # allargando si taglierebbe un altro blocco
+    return above, inside, section, (r0, r1, c0, c1)
 
 
 # --- 1. blocchi ---
@@ -219,7 +300,7 @@ def _cut(grid: Grid, r0: int, r1: int, c0: int, c1: int, out: list[Block], depth
         used: set[int] = set()
         for r in range(a, b + 1):
             used.update(grid.used(r, c0, c1))
-        col_runs = _runs(sorted(used))
+        col_runs = _spacers(_runs(sorted(used)))
         if depth >= _MAX_DEPTH:
             out.append(Block(a, col_runs[0][0], b, col_runs[-1][1]))
         elif len(row_runs) == 1 and len(col_runs) == 1 and (a, b, *col_runs[0]) == (r0, r1, c0, c1):
@@ -227,6 +308,21 @@ def _cut(grid: Grid, r0: int, r1: int, c0: int, c1: int, out: list[Block], depth
         else:
             for x, y in col_runs:
                 _cut(grid, a, b, x, y, out, depth + 1)
+
+
+def _spacers(runs: list[tuple[int, int]]) -> list[tuple[int, int]]:
+    """Colonne vuote di larghezza uno messe a intervalli regolari (una colonna di dati e una vuota,
+    per tutta la tabella) sono spaziatori, non separano tabelle: almeno 3, e almeno metà dei salti."""
+    gaps = [b[0] - a[1] - 1 for a, b in zip(runs, runs[1:])]
+    if sum(g == 1 for g in gaps) < 3 or 2 * sum(g == 1 for g in gaps) < len(gaps):
+        return runs
+    merged = [runs[0]]
+    for run, gap in zip(runs[1:], gaps):
+        if gap == 1:
+            merged[-1] = (merged[-1][0], run[1])
+        else:
+            merged.append(run)
+    return merged
 
 
 def join_side_by_side(grid: Grid, blocks: list[Block]) -> list[Block]:
@@ -250,7 +346,8 @@ def join_side_by_side(grid: Grid, blocks: list[Block]) -> list[Block]:
             if not alive[j] or b.c0 <= a.c1:
                 continue
             common = min(a.r1, b.r1) - max(a.r0, b.r0) + 1
-            if common < 2 or common < _ALIGNED * max(a.r1 - a.r0 + 1, b.r1 - b.r0 + 1):
+            if (common < 2 or common < _ALIGNED * max(a.r1 - a.r0 + 1, b.r1 - b.r0 + 1)) and \
+                    not _same_header(grid, a, b) and not (common >= 2 and _aligned_rows(grid, a, b)):
                 continue
             joined = Block(min(a.r0, b.r0), a.c0, max(a.r1, b.r1), b.c1)
             touched = [k for k, o in enumerate(blocks) if alive[k] and k not in (i, j)
@@ -262,6 +359,26 @@ def join_side_by_side(grid: Grid, blocks: list[Block]) -> list[Block]:
             alive[j] = False
             a = blocks[i] = joined
     return sorted((b for b, keep in zip(blocks, alive) if keep), key=lambda b: (b.r0, b.c0))
+
+
+def _aligned_rows(grid: Grid, a: Block, b: Block) -> bool:
+    """Le righe con più celle di ognuno dei due blocchi stanno quasi tutte nelle righe dell'altro: i
+    titoli e le note di una cella sola sopra o sotto non contano."""
+    for x, y in ((a, b), (b, a)):
+        rows = [r for r in range(x.r0, x.r1 + 1) if len(grid.anchors(r, x.c0, x.c1)) >= 2]
+        if len(rows) < 2 or sum(y.r0 <= r <= y.r1 for r in rows) < _ALIGNED * len(rows):
+            return False
+    return True
+
+
+def _same_header(grid: Grid, a: Block, b: Block) -> bool:
+    """b è il resto dell'intestazione di a: a comincia con celle unite in verticale su più righe e b
+    occupa esattamente quelle righe (i gruppi di colonne a destra di una tabella con dati radi)."""
+    if b.r0 != a.r0 or b.r1 >= a.r1:
+        return False
+    reach = max((grid.span[(a.r0, c)][0] for c in grid.anchors(a.r0, a.c0, a.c1) if (a.r0, c) in grid.span),
+                default=a.r0)
+    return reach > a.r0 and b.r1 == reach
 
 
 def _inside(a: Block, b: Block) -> bool:
@@ -300,13 +417,38 @@ def _signature(grid: Grid, r: int, c0: int, c1: int) -> list[str]:
 
 
 def _continues(grid: Grid, table: Table, b: Block) -> bool:
-    """Il blocco b riprende la tabella dopo poche righe vuote, con dati dello stesso tipo?"""
-    if not 1 <= b.r0 - table.r1 - 1 <= _MAX_GAP or _title_row(grid, [r for r in range(b.r0, min(b.r1, b.r0 + _MAX_TITLE_ROWS + 1) + 1) if grid.used(r, b.c0, b.c1)], b.c0, b.c1):
+    """Il blocco b riprende la tabella dopo poche righe vuote, con dati dello stesso tipo?
+
+    Se comincia con un'etichetta sola ("NHS board areas") è una sezione della stessa tabella quando
+    sotto non c'è un'intestazione nuova ma righe come quelle di prima; altrimenti è il titolo di
+    un'altra tabella.
+    """
+    if not 1 <= b.r0 - table.r1 - 1 <= _MAX_GAP:
         return False
-    last = _signature(grid, table.r1, b.c0, b.c1)
-    first = _signature(grid, b.r0, b.c0, b.c1)
-    compared = [(x, y) for x, y in zip(last, first) if x or y]
-    return bool(compared) and sum(x == y for x, y in compared) / len(compared) >= _SIMILAR
+    rows = [r for r in range(b.r0, min(b.r1, b.r0 + _MAX_TITLE_ROWS + 1) + 1) if grid.used(r, b.c0, b.c1)]
+    first_row = b.r0
+    cells = grid.anchors(b.r0, b.c0, b.c1)
+    if len(cells) == 1 and is_label(grid.raw(b.r0, cells[0])):
+        if len(rows) < 2 or len(grid.anchors(rows[1], b.c0, b.c1)) < 2:
+            return False                                # titolo e sottotitolo, o testo: un'altra cosa
+        cols = sorted({c for r in range(b.r0, b.r1 + 1) for c in grid.used(r, b.c0, b.c1)})
+        if _header_like(grid, rows[1], cols, list(range(rows[1] + 1, b.r1 + 1)), first=True):
+            return False                                # sotto c'è un'intestazione nuova: è un'altra tabella
+        first_row = rows[1]
+    elif _title_row(grid, rows, b.c0, b.c1):
+        return False
+    elif len(rows) > 1:
+        cols = sorted({c for r in range(b.r0, b.r1 + 1) for c in grid.used(r, b.c0, b.c1)})
+        if _header_like(grid, b.r0, cols, list(range(b.r0 + 1, b.r1 + 1)), first=True):
+            return False                                # comincia con un'intestazione sua: è un'altra tabella
+    first = _signature(grid, first_row, b.c0, b.c1)
+    tail = [r for a, z in reversed(table.segments) for r in range(z, a - 1, -1)][:3]
+    for r in tail:                                      # come una delle ultime righe (l'ultima può essere un totale)
+        last = _signature(grid, r, b.c0, b.c1)
+        compared = [(x, y) for x, y in zip(last, first) if x or y]
+        if compared and sum(x == y for x, y in compared) / len(compared) >= _SIMILAR:
+            return True
+    return False
 
 
 # --- 4. dentro la tabella ---
@@ -390,12 +532,55 @@ def _header_like(grid: Grid, r: int, cols: list[int], below: list[int], first: b
     return not all(isinstance(v, str) or is_empty(v) for v in following)
 
 
+def _label_band(grid: Grid, rows: list[int], cols: list[int]) -> int | None:
+    """Le prime righe (da 2 a _MAX_HEADER_ROWS) sono tutte etichette e solo i nomi composti sono
+    diversi tra loro ("Gross" ripetuto sopra "Oct · YTD", "Avg · Spend"...): sono l'intestazione, se
+    sotto cominciano i numeri e i nomi coprono almeno metà delle colonne con numeri."""
+    band = 0
+    for r in rows[:_MAX_HEADER_ROWS]:
+        values = [grid.value(r, c) for c in cols if not is_empty(grid.value(r, c))]
+        if not values or not all(is_label(v) and len(fmt(v)) <= _HEADER_MAX_CHARS for v in values):
+            break
+        band += 1
+    if band < 2 or band >= len(rows):
+        return None
+    body = rows[band:]
+    numeric = _numeric_cols(grid, body, cols)
+    if not numeric or any(is_year(grid.value(body[0], c)) for c in numeric if not is_empty(grid.value(body[0], c))):
+        return None
+    names = [tuple(fmt(grid.value(r, c)) for r in rows[:band]) for c in cols]
+    named = [n for c, n in zip(cols, names) if any(n)]
+    if 2 * len({n for c, n in zip(cols, names) if c in numeric and any(n)}) < len(numeric):
+        return None
+    return band if 2 * len(set(named)) >= len(named) + 1 else None
+
+
 def _group_row(grid: Grid, r: int, cols: list[int]) -> bool:
     """Riga di gruppi sopra l'intestazione: almeno due testi brevi e diversi, nient'altro."""
     values = [grid.raw(r, c) for c in grid.anchors(r, cols[0], cols[-1])]
     return (len(values) >= 2 and all(isinstance(v, str) and v.strip() and len(v) <= _HEADER_MAX_CHARS
                                      for v in values)
             and len({v.strip().casefold() for v in values}) == len(values))
+
+
+def _date_group(grid: Grid, rows: list[int], cols: list[int]) -> bool:
+    """Un testo solo sopra una fila di date o di anni, che comincia sotto di lui: è il nome del gruppo
+    ("Dates" sopra 02/10, 03/10, ...). A sinistra della fila ci possono essere i nomi delle altre
+    colonne; sotto le date non ci sono altre date."""
+    if len(rows) < 3:
+        return False
+    cells = grid.anchors(rows[0], cols[0], cols[-1])
+    if len(cells) != 1 or not isinstance(grid.raw(rows[0], cells[0]), str) or not grid.raw(rows[0], cells[0]).strip():
+        return False
+    g = cells[0]
+    filled = {c: grid.value(rows[1], c) for c in cols if not is_empty(grid.value(rows[1], c))}
+    right = [v for c, v in filled.items() if c >= g]
+    if len(right) < 2 or g not in filled or any(isinstance(v, str) or not is_label(v) for v in right):
+        return False
+    if len({fmt(v) for v in right}) < len(right) or not all(isinstance(v, str) for c, v in filled.items() if c < g):
+        return False
+    return not any(is_label(grid.value(rows[2], c)) and not isinstance(grid.value(rows[2], c), str)
+                   for c in filled if c >= g)
 
 
 def _header_labels(grid: Grid, header: list[int], cols: list[int]) -> list[list[str]]:
@@ -427,7 +612,7 @@ def _structure(grid: Grid, table: Table) -> Table | Text:
         r = rows.pop(0)
         table.titles.append(fmt(grid.raw(r, grid.anchors(r, c0, c1)[0])))
     cols = sorted({c for r in rows for c in grid.used(r, c0, c1)})
-    while len(rows) > 2 and len(table.titles) < _MAX_TITLE_ROWS:
+    while len(rows) > 2 and len(table.titles) < _MAX_TITLE_ROWS and not _date_group(grid, rows, cols):
         # una nota sola, in qualunque colonna, sopra una riga che è un'intestazione: è un titolo
         cells = grid.anchors(rows[0], c0, c1)
         if len(cells) != 1 or not is_label(grid.raw(rows[0], cells[0])) or \
@@ -446,9 +631,13 @@ def _structure(grid: Grid, table: Table) -> Table | Text:
     start = None
     if _header_like(grid, rows[0], cols, rows[1:], first=True):
         start = 1
+    elif _date_group(grid, rows, cols):
+        start = 2                                   # "Dates" sopra una fila di date
     elif len(rows) > 2 and _group_row(grid, rows[0], cols) and \
             _header_like(grid, rows[1], cols, rows[2:], first=True, group=rows[0]):
         start = 2                                   # gruppi sopra i nomi di colonna, senza celle unite
+    else:
+        start = _label_band(grid, rows, cols)       # più righe di sole etichette, distinte solo insieme
     if start:
         header = rows[:start]
         i = start
@@ -467,6 +656,13 @@ def _structure(grid: Grid, table: Table) -> Table | Text:
 
     if header:
         labels = _header_labels(grid, header, cols)
+        for row in labels:                          # "Data:" seguito dal suo valore è un campo, non due nomi:
+            pairs = [j for j in range(len(cols) - 1) if row[j].endswith(":") and row[j + 1]]   # va sopra la
+            rest = sum(1 for j, text in enumerate(row) if text and j not in pairs and j - 1 not in pairs)  # tabella
+            if pairs and rest >= 2:
+                for j in pairs:
+                    table.titles.append(f"{row[j]} {row[j + 1]}")
+                    row[j] = row[j + 1] = ""
         names = []
         for j, c in enumerate(cols):
             parts: list[str] = []

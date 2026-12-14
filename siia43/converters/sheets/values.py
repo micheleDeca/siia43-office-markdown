@@ -5,7 +5,8 @@ from typing import Any
 
 
 def is_empty(value: Any) -> bool:
-    return value is None or value == ""
+    """Vuota anche se contiene solo spazi: a vederla è vuota, e spesso serve solo a "pulire" la cella."""
+    return value is None or value == "" or (isinstance(value, str) and not value.strip())
 
 
 def fmt(value: Any) -> str:
