@@ -1,6 +1,7 @@
 """Controllo a campione dei riferimenti scritti dall'agente.
 
 Uso:  python -m siia43.eval.documents.review prepara CARTELLA [--seed 0]
+      python -m siia43.eval.documents.review serve CARTELLA [--host 127.0.0.1] [--port 8765]
       python -m siia43.eval.documents.review accordo CARTELLA
 
 prepara: sceglie 15 file della metà "misura" (5 per fascia di dimensione), copia i loro
@@ -11,6 +12,8 @@ Poi una persona corregge ogni realeNNN.md scelto guardando il documento, e alla 
 accordo: per ogni file controllato confronta la versione dell'agente con quella corretta, con le
 stesse metriche usate per i convertitori. Se i punteggi sono vicini a 1, le correzioni hanno
 cambiato poco e i riferimenti dell'agente sono affidabili; dove si allontanano si vede su cosa.
+
+serve: la pagina web per fare il controllo senza aprire file a mano (review_app.py).
 """
 import argparse
 import csv
@@ -81,11 +84,17 @@ def agreement(folder: Path) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("command", choices=["prepara", "accordo"])
+    ap.add_argument("command", choices=["prepara", "serve", "accordo"])
     ap.add_argument("folder", type=Path)
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--host", default="127.0.0.1")
+    ap.add_argument("--port", type=int, default=8765)
     args = ap.parse_args()
-    prepare(args.folder, args.seed) if args.command == "prepara" else agreement(args.folder)
+    if args.command == "serve":
+        from siia43.eval.documents.review_app import serve
+        serve(args.folder, args.host, args.port)
+    else:
+        prepare(args.folder, args.seed) if args.command == "prepara" else agreement(args.folder)
 
 
 if __name__ == "__main__":

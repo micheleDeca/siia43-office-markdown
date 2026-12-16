@@ -81,7 +81,45 @@ def _html_tables(source: str) -> list[Table]:
     return tables
 
 
+_NOTE = re.compile(r"\[\^[^\]\s]+\]:[ \t]*")
+
+
+def _split_notes(markdown: str) -> tuple[str, list[tuple[str, str]]]:
+    """Toglie dal testo le definizioni delle note ([^1]: …, con le righe rientrate che le continuano).
+
+    In Markdown la loro posizione non cambia il documento: chi legge le trova sempre in fondo.
+    """
+    body, notes = [], []
+    lines = markdown.splitlines(keepends=True)
+    i = 0
+    while i < len(lines):
+        match = _NOTE.match(lines[i])
+        if not match:
+            body.append(lines[i])
+            i += 1
+            continue
+        label, content = match.group(0).rstrip(" \t:"), [lines[i][match.end():]]
+        i += 1
+        while i < len(lines):
+            nxt = next((l for l in lines[i:] if l.strip()), "")
+            if lines[i].startswith(("    ", "\t")) or (not lines[i].strip() and nxt.startswith(("    ", "\t"))):
+                content.append(lines[i][4:] if lines[i].startswith("    ") else lines[i].lstrip("\t"))
+                i += 1
+            else:
+                break
+        notes.append((label, "".join(content)))
+    return "".join(body), notes
+
+
 def parse(markdown: str) -> Structure:
+    markdown, notes = _split_notes(markdown)
+    out = _parse_body(markdown)
+    for label, content in notes:     # in fondo, nell'ordine in cui sono scritte
+        out.text.append(_clean(label + ": " + " ".join(_parse_body(content).text)))
+    return out
+
+
+def _parse_body(markdown: str) -> Structure:
     out = Structure()
     lists: list[bool] = []                 # elenchi aperti: True se numerati
     pending = False                        # la voce corrente aspetta ancora il suo testo

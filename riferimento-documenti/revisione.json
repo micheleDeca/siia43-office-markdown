@@ -1,0 +1,101 @@
+{
+ "dubbi": {
+  "reale002": {
+   "0": "giusto",
+   "1": "giusto",
+   "2": "giusto",
+   "3": "giusto",
+   "4": "giusto",
+   "5": "giusto",
+   "6": "sbagliato"
+  },
+  "reale005": {
+   "0": "giusto"
+  },
+  "reale007": {
+   "0": "giusto",
+   "1": "giusto",
+   "2": "giusto",
+   "3": "giusto",
+   "4": "giusto",
+   "5": "sbagliato",
+   "6": "giusto",
+   "7": "sbagliato"
+  },
+  "reale015": {
+   "0": "giusto",
+   "1": "giusto",
+   "2": "giusto",
+   "3": "giusto",
+   "4": "giusto"
+  },
+  "reale018": {
+   "0": "giusto",
+   "1": "giusto",
+   "2": "giusto",
+   "3": "giusto",
+   "4": "giusto"
+  },
+  "reale022": {
+   "0": "giusto",
+   "1": "giusto",
+   "2": "giusto",
+   "3": "giusto"
+  },
+  "reale029": {
+   "0": "giusto",
+   "1": "giusto",
+   "2": "giusto",
+   "3": "giusto"
+  },
+  "reale030": {
+   "0": "giusto"
+  },
+  "reale034": {
+   "0": "giusto",
+   "1": "giusto"
+  },
+  "reale038": {
+   "0": "giusto",
+   "1": "giusto",
+   "2": "giusto",
+   "3": "giusto",
+   "4": "giusto"
+  },
+  "reale041": {
+   "0": "giusto",
+   "1": "giusto",
+   "2": "giusto",
+   "3": "giusto",
+   "4": "giusto"
+  },
+  "reale054": {
+   "0": "giusto",
+   "1": "giusto"
+  },
+  "reale060": {
+   "0": "giusto",
+   "1": "giusto",
+   "2": "giusto",
+   "3": "giusto",
+   "4": "giusto"
+  },
+  "reale021": {
+   "0": "giusto",
+   "1": "giusto",
+   "2": "giusto",
+   "3": "giusto",
+   "4": "giusto",
+   "5": "giusto",
+   "6": "giusto"
+  },
+  "reale044": {
+   "0": "giusto",
+   "1": "giusto",
+   "2": "giusto",
+   "3": "giusto",
+   "4": "giusto"
+  }
+ },
+ "guida": {}
+}

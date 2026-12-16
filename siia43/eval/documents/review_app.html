@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Controllo dei riferimenti</title>
+<style>
+  :root {
+    --bg: #f6f6f3; --card: #ffffff; --ink: #1d1d1b; --muted: #6b6b66; --line: #e2e1db;
+    --accent: #2f5bd3; --ok: #1f7a4d; --ok-bg: #e5f3ec; --bad: #b3261e; --bad-bg: #fbe9e7;
+    --warn: #8a5a00; --warn-bg: #fdf3dc; --h1: #2f5bd3; --h2: #6b3fc4; --h3: #a8327a; --h4: #8a5a00;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  a { color: var(--accent); }
+  button { font: inherit; cursor: pointer; border-radius: 8px; border: 1px solid var(--line);
+           background: var(--card); padding: 6px 12px; }
+  button:hover { border-color: #b9b8b0; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover { filter: brightness(1.08); }
+  button.small { padding: 2px 8px; font-size: 13px; }
+  button.on-ok { background: var(--ok-bg); border-color: var(--ok); color: var(--ok); }
+  button.on-bad { background: var(--bad-bg); border-color: var(--bad); color: var(--bad); }
+  header.top { position: sticky; top: 0; z-index: 10; background: var(--card); border-bottom: 1px solid var(--line);
+               padding: 10px 20px; display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+  header.top h1 { font-size: 17px; margin: 0; }
+  .muted { color: var(--muted); }
+  .wrap { max-width: 1500px; margin: 0 auto; padding: 18px 20px 120px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; margin-bottom: 16px; }
+  .card h2 { font-size: 16px; margin: 0 0 10px; }
+  .bar { height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; width: 220px; }
+  .bar > div { height: 100%; background: var(--ok); }
+  .chip { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 13px; border: 1px solid var(--line); white-space: nowrap; }
+  .chip.done { background: var(--ok-bg); color: var(--ok); border-color: #bfe0cf; }
+  .chip.todo { background: var(--warn-bg); color: var(--warn); border-color: #f0dcae; }
+  table.list { width: 100%; border-collapse: collapse; }
+  table.list th, table.list td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); }
+  table.list th { font-size: 13px; color: var(--muted); font-weight: 600; }
+  table.list tr.row { cursor: pointer; }
+  table.list tr.row:hover td { background: #f0f3fb; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .steps { margin: 0; padding-left: 20px; }
+  .steps li { margin: 3px 0; }
+  .question { padding: 10px 0; border-top: 1px solid var(--line); }
+  .question:first-of-type { border-top: 0; }
+  .question .opts { display: flex; gap: 8px; margin-top: 6px; flex-wrap: wrap; align-items: center; }
+  .question .rec { font-size: 12px; color: var(--ok); margin-left: 4px; }
+  /* vista di un file */
+  .filehead { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  .filehead h2 { margin: 0; font-size: 18px; }
+  .doubt { display: grid; grid-template-columns: 1fr auto; gap: 8px 14px; padding: 9px 0; border-top: 1px solid var(--line); }
+  .doubt:first-of-type { border-top: 0; }
+  .doubt .pages { margin-top: 4px; display: flex; gap: 6px; flex-wrap: wrap; }
+  .doubt .verdict { display: flex; gap: 6px; align-items: start; }
+  .pagechip { font-size: 12px; padding: 0 8px; border-radius: 999px; background: #eef2fd; color: var(--accent); border: 1px solid #d5def8; cursor: pointer; }
+  .page { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: start;
+          background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-bottom: 16px; scroll-margin-top: 130px; }
+  .page.flash { box-shadow: 0 0 0 3px #9db4f0; }
+  .page .label { grid-column: 1 / -1; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .page .label b { font-size: 15px; }
+  .page .label .dchip { font-size: 12px; padding: 0 8px; border-radius: 999px; background: var(--warn-bg); color: var(--warn); border: 1px solid #f0dcae; }
+  .shot img { width: 100%; border: 1px solid var(--line); border-radius: 6px; cursor: zoom-in; background: #fff; display: block; }
+  .shot .notes { margin-top: 8px; font-size: 13px; background: #fafaf7; border: 1px dashed var(--line); border-radius: 6px; padding: 8px; white-space: pre-wrap; }
+  .side { position: sticky; top: 140px; }
+  .ref { border: 1px solid var(--line); border-radius: 6px; padding: 4px 16px 10px; min-height: 80px; background: #fff; overflow-x: auto; }
+  .ref.empty { color: var(--muted); font-style: italic; padding: 14px 16px; }
+  .ref h1, .ref h2, .ref h3, .ref h4, .ref h5, .ref h6 { margin: 14px 0 6px; line-height: 1.3; }
+  .ref h1 { font-size: 20px; } .ref h2 { font-size: 18px; } .ref h3 { font-size: 16.5px; } .ref h4, .ref h5, .ref h6 { font-size: 15px; }
+  .ref h1::before, .ref h2::before, .ref h3::before, .ref h4::before, .ref h5::before, .ref h6::before {
+    display: inline-block; font-size: 11px; font-weight: 700; color: #fff; border-radius: 4px; padding: 1px 5px; margin-right: 8px; vertical-align: 2px; }
+  .ref h1::before { content: "Titolo 1"; background: var(--h1); }
+  .ref h2::before { content: "Titolo 2"; background: var(--h2); }
+  .ref h3::before { content: "Titolo 3"; background: var(--h3); }
+  .ref h4::before { content: "Titolo 4"; background: var(--h4); }
+  .ref h5::before { content: "Titolo 5"; background: #555; }
+  .ref h6::before { content: "Titolo 6"; background: #777; }
+  .ref ul, .ref ol { margin: 4px 0; padding-left: 26px; border-left: 3px solid #d5def8; }
+  .ref ul ul, .ref ol ol, .ref ul ol, .ref ol ul { border-left-color: #e3d5f8; }
+  .ref li { margin: 2px 0; }
+  .ref table { border-collapse: collapse; margin: 8px 0; font-size: 13.5px; }
+  .ref th, .ref td { border: 1px solid #c9c8c0; padding: 3px 7px; vertical-align: top; }
+  .ref th { background: #eef2fd; }
+  .ref blockquote { margin: 8px 0; padding: 4px 12px; border-left: 4px solid #c9c8c0; background: #fafaf7; }
+  .ref .pic { display: inline-block; font-size: 12px; background: #ecebe6; color: var(--muted); border-radius: 4px; padding: 0 8px; }
+  .ref p { margin: 6px 0; }
+  .tools { display: flex; gap: 8px; margin-top: 8px; align-items: center; }
+  textarea.edit { width: 100%; min-height: 220px; font: 13px/1.45 ui-monospace, "SFMono-Regular", Menlo, monospace;
+                  border: 1px solid var(--accent); border-radius: 6px; padding: 8px; resize: vertical; }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; color: var(--muted); align-items: center; }
+  .legend .sw { display: inline-block; font-size: 11px; font-weight: 700; color: #fff; border-radius: 4px; padding: 0 5px; }
+  footer.actions { position: fixed; left: 0; right: 0; bottom: 0; background: var(--card); border-top: 1px solid var(--line);
+                   padding: 10px 20px; display: flex; gap: 10px; align-items: center; z-index: 20; }
+  footer.actions input { flex: 1; min-width: 200px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; font: inherit; }
+  .dirty { color: var(--warn); font-weight: 600; }
+  #zoom { position: fixed; inset: 0; background: rgba(20,20,20,.85); display: none; z-index: 50; overflow: auto; cursor: zoom-out; }
+  #zoom img { display: block; margin: 20px auto; max-width: none; width: min(1400px, 96vw); background: #fff; }
+  .mark { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 22px; padding: 0 5px;
+          border-radius: 11px; font-size: 12px; font-weight: 700; margin-right: 6px; vertical-align: 1px; border: 2px solid; cursor: pointer; }
+  .m-todo { background: #fff3c4; border-color: #e0a800; color: #7a5a00; }
+  .m-ok { background: var(--ok-bg); border-color: var(--ok); color: var(--ok); }
+  .m-bad { background: var(--bad-bg); border-color: var(--bad); color: var(--bad); }
+  .ref .hl { background: #fff7d1; outline: 2px solid #f3d36b; outline-offset: 1px; border-radius: 3px; }
+  .dstrip:empty { display: none; }
+  .dline { display: flex; gap: 4px; align-items: flex-start; background: #fff9e3; border: 1px solid #f0dcae; border-radius: 8px;
+           padding: 6px 8px; margin-bottom: 8px; font-size: 13.5px; cursor: pointer; }
+  .dbar { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 10px; font-size: 14px; }
+  .sw.lv1 { background: var(--h1); } .sw.lv2 { background: var(--h2); } .sw.lv3 { background: var(--h3); } .sw.lv4, .sw.lv5, .sw.lv6 { background: var(--h4); }
+  #pop { position: absolute; display: none; z-index: 40; width: 460px; max-width: 92vw; background: #fff; border: 1px solid #d9d7cf;
+         border-radius: 12px; box-shadow: 0 12px 32px rgba(0,0,0,.2); padding: 12px 16px 14px; }
+  .pophead { display: flex; gap: 8px; align-items: center; }
+  .pophead .x { margin-left: auto; border: 0; font-size: 22px; line-height: 1; padding: 0 6px; background: none; }
+  .popq { font-size: 13px; color: var(--muted); margin-top: 10px; }
+  .poptext { margin-top: 4px; font-size: 15.5px; line-height: 1.5; }
+  .orig { margin-top: 8px; font-size: 13px; color: var(--muted); }
+  .orig summary { cursor: pointer; }
+  .popbtn { display: flex; gap: 8px; margin-top: 12px; }
+  .popbtn button { flex: 1; padding: 10px; font-weight: 600; }
+  #toast { position: fixed; bottom: 70px; left: 50%; transform: translateX(-50%); background: #1d1d1b; color: #fff;
+           padding: 8px 16px; border-radius: 8px; display: none; z-index: 60; }
+  @media (max-width: 900px) { .page { grid-template-columns: 1fr; } .side { position: static; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <h1><a href="#/" style="color:inherit;text-decoration:none">Controllo dei riferimenti</a></h1>
+  <div class="bar"><div id="progress" style="width:0"></div></div>
+  <span id="count" class="muted"></span>
+</header>
+<div class="wrap" id="app"></div>
+<div id="zoom"><img alt=""></div>
+<div id="toast"></div>
+<div id="pop"></div>
+<script>
+"use strict";
+const app = document.getElementById("app");
+let state = null, file = null, dirty = false;
+
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const fmt = v => v == null ? "–" : v.toFixed(3).replace(".", ",");
+const pageWord = (fam, n) => (fam === "presentazione" ? "Diapositiva " : "Pagina ") + n;
+
+async function api(path, body) {
+  const opts = body === undefined ? {} : {method: "POST", headers: {"Content-Type": "application/json", "X-Siia43": "1"}, body: JSON.stringify(body)};
+  const r = await fetch(path, opts);
+  if (!r.ok) throw new Error((await r.text()) || r.status);
+  return r.json();
+}
+function toast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg; t.style.display = "block";
+  clearTimeout(toast.timer); toast.timer = setTimeout(() => t.style.display = "none", 2200);
+}
+function progress() {
+  if (!state) return;
+  const done = state.files.filter(f => f.fatto).length, total = state.files.length;
+  document.getElementById("progress").style.width = (100 * done / total) + "%";
+  document.getElementById("count").textContent = `${done} di ${total} controllati`;
+}
+
+// --- elenco ---
+async function showHome() {
+  file = null; dirty = false;
+  state = await api("/api/stato");
+  progress();
+  const next = state.files.find(f => !f.fatto);
+  const qs = state.domande.map(q => `
+    <div class="question">
+      <div>${esc(q.domanda)} <a href="#/f/${q.esempio[0]}/${q.esempio[1]}">vedi l'esempio (${q.esempio[0]})</a></div>
+      <div class="opts">${q.opzioni.map(([val, label, rec]) => `
+        <button class="${state.guida[q.id] === val ? "on-ok" : ""}" onclick="decide('${q.id}','${val}')">${esc(label)}</button>${rec ? '<span class="rec">consigliato</span>' : ""}`).join("")}
+        ${state.guida[q.id] ? "" : '<span class="muted" style="margin-left:8px">non ancora deciso</span>'}
+      </div>
+    </div>`).join("");
+  const rows = state.files.map(f => {
+    const avg = f.accordo ? mean(["text", "headings", "lists", "tables"].map(m => f.accordo[m]).filter(v => v != null)) : null;
+    return `<tr class="row" onclick="location.hash='#/f/${f.nome}'">
+      <td><b>${f.nome}</b></td><td>${f.famiglia}</td><td>${f.fascia}</td><td class="num">${f.pagine}</td>
+      <td class="num">${f.dubbi}</td>
+      <td>${f.fatto ? '<span class="chip done">controllato</span>' : '<span class="chip todo">da controllare</span>'}</td>
+      <td class="num">${fmt(avg)}</td><td class="muted">${esc(f["cosa è cambiato"])}</td></tr>`;
+  }).join("");
+  const doneFiles = state.files.filter(f => f.accordo);
+  const agreement = doneFiles.length ? `
+    <div class="card"><h2>Quanto hai cambiato i riferimenti dell'agente</h2>
+      <p class="muted" style="margin-top:0">1 vuol dire nessuna modifica. Sono le stesse metriche usate per i convertitori: questo è il numero che va nel report come affidabilità dei riferimenti.</p>
+      <table class="list"><tr><th>File</th>${state.metriche.map(([, n]) => `<th class="num">${n}</th>`).join("")}</tr>
+      ${doneFiles.map(f => `<tr><td>${f.nome}</td>${state.metriche.map(([m]) => `<td class="num">${fmt(f.accordo[m])}</td>`).join("")}</tr>`).join("")}
+      <tr><td><b>media su ${doneFiles.length}</b></td>${state.metriche.map(([m]) => `<td class="num"><b>${fmt(state.media[m])}</b></td>`).join("")}</tr></table>
+    </div>` : "";
+  app.innerHTML = `
+    <div class="card">
+      <h2>Come si fa</h2>
+      <ol class="steps">
+        <li>Apri un file dall'elenco. Per ogni pagina vedi a sinistra la pagina vera e a destra il riferimento, come lo leggono le metriche.</li>
+        <li>In alto ci sono i dubbi dell'agente: guarda prima quelle pagine e segna per ognuno <b>giusto</b> o <b>sbagliato</b>.</li>
+        <li>Se qualcosa non va, premi <b>Correggi</b> sotto quella pagina e cambia il testo: l'anteprima si aggiorna mentre scrivi.</li>
+        <li>Alla fine premi <b>Approva e vai al prossimo</b>. Il salvataggio nei file e il calcolo dell'accordo li fa la pagina.</li>
+      </ol>
+      ${next ? `<p style="margin-bottom:0"><button class="primary" onclick="location.hash='#/f/${next.nome}'">Comincia da ${next.nome}</button></p>` : '<p style="margin-bottom:0"><b>Tutti i file sono controllati.</b></p>'}
+    </div>
+    <div class="card"><h2>Tre decisioni sulla guida</h2>${qs}</div>
+    <div class="card"><h2>I 15 file</h2>
+      <table class="list"><tr><th>File</th><th>Tipo</th><th>Fascia</th><th class="num">Pagine</th><th class="num">Dubbi</th><th>Stato</th><th class="num">Accordo</th><th>Cosa è cambiato</th></tr>${rows}</table>
+    </div>
+    ${agreement}`;
+}
+function mean(values) { return values.length ? values.reduce((a, b) => a + b, 0) / values.length : null; }
+async function decide(id, value) {
+  state = await api("/api/decidi", {id, risposta: value});
+  toast("Decisione salvata");
+  showHome();
+}
+
+// --- un file ---
+async function showFile(name, focus) {
+  if (!file || file.nome !== name) {
+    file = await api("/api/file/" + name);
+    file.giudizi = Object.fromEntries(file.dubbi.map((d, i) => [i, d.giudizio]));
+    dirty = false;
+  }
+  if (!state) { state = await api("/api/stato"); progress(); }
+  const bar = file.dubbi.length
+    ? `<b>Dubbi dell'agente:</b> ${file.dubbi.map((d, i) => `<button class="mark ${markClass(i)}" data-bar="${i}" onclick="event.stopPropagation(); jumpDoubt(${i})">${i + 1}</button>`).join("")}
+       <span class="muted">I numeri gialli stanno nelle pagine, accanto al punto di cui parlano. Cliccane uno, guarda la pagina a sinistra e rispondi sì o no: diventa verde o rosso.</span>`
+    : `<span class="muted">L'agente non ha segnalato dubbi su questo file.</span>`;
+  const pages = file.pagine.map((p, k) => `
+    <section class="page" id="p${p.n}">
+      <div class="label"><b>${pageWord(file.famiglia, p.n)}</b></div>
+      <div class="shot"><img loading="lazy" src="/img/${file.nome}/${p.image}" alt="${pageWord(file.famiglia, p.n)}" onclick="zoom(this.src)">
+        ${p.notes ? `<div class="notes"><b>Note del relatore</b> (non si vedono nell'immagine)\n${esc(p.notes)}</div>` : ""}</div>
+      <div class="side" id="side${k}">${sideView(k)}</div>
+    </section>`).join("");
+  app.innerHTML = `
+    <div class="card">
+      <div class="filehead">
+        <button onclick="location.hash='#/'">← Elenco</button>
+        <h2>${file.nome}</h2>
+        <span class="muted">${file.famiglia}, fascia ${file.fascia}, ${file.pagine.length} ${file.famiglia === "presentazione" ? "diapositive" : "pagine"}</span>
+        ${file.fatto ? '<span class="chip done">controllato</span>' : '<span class="chip todo">da controllare</span>'}
+        <span id="dirty" class="dirty"></span>
+      </div>
+      <div class="legend" style="margin-top:10px">Come leggere il riferimento:
+        <span><span class="sw" style="background:var(--h1)">Titolo 1</span> <span class="sw" style="background:var(--h2)">Titolo 2</span> livello del titolo</span>
+        <span>barra blu a sinistra = elenco (più rientrato = livello più basso)</span>
+        <span>riquadri = tabella</span>
+        <span><span class="sw" style="background:#ecebe6;color:#6b6b66">immagine</span> = immagine</span>
+        <span>conta il contenuto, non lo stile: grassetto e caratteri non contano</span>
+      </div>
+      <div class="dbar">${bar}</div>
+    </div>
+    ${pages}`;
+  file.pagine.forEach((_, k) => decorate(k));
+  renderFooter();
+  setDirty(dirty);
+  if (focus) setTimeout(() => goPage(focus), 50);
+}
+function sideView(k) {
+  const p = file.pagine[k];
+  if (p.editing) return `
+    <textarea class="edit" id="ed${k}" oninput="edited(${k})">${esc(p.md)}</textarea>
+    <div class="tools"><button class="primary small" onclick="stopEdit(${k})">Fine</button>
+      <button class="small" onclick="undoEdit(${k})">Annulla le modifiche di questa pagina</button></div>
+    <div class="muted" style="font-size:12px;margin:8px 0 4px">Anteprima</div>
+    <div class="ref" id="pv${k}">${p.html}</div>`;
+  const cont = p.testa ? '<div class="muted" style="font-size:12px;margin-bottom:4px">La tabella continua dalla pagina prima: la sua intestazione è ripetuta qui solo per leggerla.</div>' : "";
+  const body = '<div class="dstrip"></div>' + (p.md.trim() ? cont + `<div class="ref">${p.html}</div>`
+    : `<div class="ref empty">Nel riferimento non c'è testo per questa pagina: o la pagina è vuota, o il suo testo sta con la pagina prima.</div>`);
+  return body + `<div class="tools"><button class="small" onclick="startEdit(${k})">Correggi</button></div>`;
+}
+function startEdit(k) {
+  const p = file.pagine[k];
+  if (p.original === undefined) p.original = p.md;
+  p.editing = true;
+  document.getElementById("side" + k).innerHTML = sideView(k);
+  const ta = document.getElementById("ed" + k);
+  ta.style.height = Math.min(700, Math.max(220, ta.scrollHeight + 10)) + "px";
+  ta.focus();
+}
+function edited(k) {
+  const p = file.pagine[k];
+  p.md = document.getElementById("ed" + k).value;
+  setDirty(true);
+  clearTimeout(p.timer);
+  p.timer = setTimeout(async () => {
+    p.html = (await api("/api/render", {md: (p.testa || "") + p.md})).html;
+    const pv = document.getElementById("pv" + k);
+    if (pv) pv.innerHTML = p.html;
+  }, 250);
+}
+async function stopEdit(k) {
+  const p = file.pagine[k];
+  clearTimeout(p.timer);
+  p.html = (await api("/api/render", {md: (p.testa || "") + p.md})).html;
+  p.editing = false;
+  document.getElementById("side" + k).innerHTML = sideView(k);
+  decorate(k);
+}
+async function undoEdit(k) {
+  const p = file.pagine[k];
+  p.md = p.original;
+  document.getElementById("ed" + k).value = p.md;
+  await stopEdit(k);
+}
+// --- dubbi: segnalini dentro le pagine e riquadro ---
+const doubtPages = d => d.pagine.length ? d.pagine : [file.pagine.length ? file.pagine[0].n : 1];
+const markClass = i => ({giusto: "m-ok", sbagliato: "m-bad"})[file.giudizi[i]] || "m-todo";
+const norm = s => s.replace(/[’‘]/g, "'").replace(/[“”«»]/g, '"').replace(/[–—]/g, "-").toLowerCase().replace(/\s+/g, " ").trim();
+function plain(text) {     // il dubbio senza gergo: niente "p. 2:" davanti, livelli come etichette
+  return esc(text.replace(/^(?:pp?\.|diapositiv[ae])\s*[\d\s,–\-e]+:\s*/i, ""))
+    .replace(/`(#{1,6})`/g, (_, h) => `<span class="sw lv${h.length}">Titolo ${h.length}</span>`)
+    .replace(/`&lt;br&gt;`/g, "«a capo dentro la cella»")
+    .replace(/`([^`]+)`/g, "<code>$1</code>");
+}
+function quotes(text) {    // le parole del documento citate nel dubbio, per trovare il punto
+  const out = [];
+  for (const m of text.matchAll(/["“«]([^"”»]{2,90})["”»]/g)) {
+    const q = m[1].replace(/^[….\s]+|[….\s]+$/g, "").trim();
+    if (q.length >= 3 && /\w/.test(q)) out.push(q);
+  }
+  return out;
+}
+function decorate(k) {
+  const p = file.pagine[k], side = document.getElementById("side" + k);
+  if (!side || p.editing) return;
+  const ref = side.querySelector(".ref:not(.empty)"), strip = side.querySelector(".dstrip");
+  const blocks = ref ? [...ref.querySelectorAll("h1,h2,h3,h4,h5,h6,p,li,td,th,blockquote")] : [];
+  file.dubbi.forEach((d, i) => {
+    if (!doubtPages(d).includes(p.n)) return;
+    let target = null;
+    for (const q of (d.cerca && d.cerca.length ? d.cerca : quotes(d.testo))) {
+      const hits = blocks.filter(e => norm(e.textContent).includes(norm(q)));
+      if (hits.length) { target = hits.reduce((a, b) => a.textContent.length <= b.textContent.length ? a : b); break; }
+    }
+    const mark = `<button class="mark ${markClass(i)}" data-d="${i}" data-k="${k}" onclick="event.stopPropagation(); openDoubt(${i}, this, ${k})" title="Dubbio ${i + 1}">${i + 1}</button>`;
+    if (target) {
+      target.classList.add("hl");
+      target.insertAdjacentHTML("afterbegin", mark);
+    } else {
+      const short = d.testo.length > 120 ? d.testo.slice(0, 117) + "…" : d.testo;
+      strip.insertAdjacentHTML("beforeend", `<div class="dline" onclick="event.stopPropagation(); openDoubt(${i}, this.firstElementChild, ${k})">${mark}<span>${plain(short)}</span></div>`);
+    }
+  });
+}
+function openDoubt(i, anchor, k) {
+  const d = file.dubbi[i], pop = document.getElementById("pop");
+  pop.innerHTML = `
+    <div class="pophead"><span class="mark ${markClass(i)}">${i + 1}</span><b>Dubbio dell'agente</b>
+      <span class="muted">${d.pagine.length ? d.pagine.map(n => pageWord(file.famiglia, n)).join(", ") : ""}</span>
+      <button class="x" onclick="closePop()" title="Chiudi">×</button></div>
+    <div class="popq">L'agente ha fatto questa scelta, ma non ne era sicuro:</div>
+    <div class="poptext">${plain(d.testo)}</div>
+    ${d.originale ? `<details class="orig"><summary>Come l'ha scritto l'agente</summary>${plain(d.originale)}</details>` : ""}
+    <div class="popq">Guarda la pagina a sinistra. È giusto?</div>
+    <div class="popbtn">
+      <button class="${file.giudizi[i] === "giusto" ? "on-ok" : ""}" onclick="verdict(${i}, 'giusto'); closePop()">✓ Sì, va bene così</button>
+      <button class="${file.giudizi[i] === "sbagliato" ? "on-bad" : ""}" onclick="verdict(${i}, 'sbagliato'); closePop(); startEdit(${k})">✗ No, lo correggo</button>
+    </div>`;
+  pop.style.display = "block";
+  const block = anchor.closest(".hl"), w = pop.offsetWidth, h = pop.offsetHeight;
+  const r = (block && block.getBoundingClientRect().height < 180 ? block : anchor).getBoundingClientRect();
+  const below = r.bottom + 8, above = r.top - h - 8;                   // sotto il punto, o sopra se sotto non c'è posto
+  const top = below + h > window.innerHeight - 70 && above > 50 ? above : below;
+  pop.style.left = Math.max(10, Math.min(anchor.getBoundingClientRect().left - 8, window.innerWidth - w - 16)) + window.scrollX + "px";
+  pop.style.top = top + window.scrollY + "px";
+}
+function closePop() { document.getElementById("pop").style.display = "none"; }
+document.addEventListener("click", e => { const pop = document.getElementById("pop"); if (pop.style.display === "block" && !pop.contains(e.target)) closePop(); });
+function jumpDoubt(i) {
+  const el = document.querySelector(`.page .mark[data-d="${i}"]`);
+  if (!el) return;
+  el.scrollIntoView({behavior: "instant", block: "center"});
+  openDoubt(i, el, +el.dataset.k);
+}
+function verdict(i, value) {
+  file.giudizi[i] = value;
+  document.querySelectorAll(`.mark[data-d="${i}"], .mark[data-bar="${i}"]`).forEach(m => m.className = "mark " + markClass(i));
+  setDirty(true);
+}
+function setDirty(value) {
+  dirty = value;
+  const el = document.getElementById("dirty");
+  if (el) el.textContent = dirty ? "modifiche non salvate" : "";
+}
+function goPage(n) {
+  const el = document.getElementById("p" + n);
+  if (!el) return;
+  el.scrollIntoView({behavior: "smooth", block: "start"});
+  el.classList.add("flash"); setTimeout(() => el.classList.remove("flash"), 1400);
+}
+function zoom(src) {
+  const z = document.getElementById("zoom");
+  z.querySelector("img").src = src; z.style.display = "block";
+}
+document.getElementById("zoom").onclick = () => document.getElementById("zoom").style.display = "none";
+document.addEventListener("keydown", e => { if (e.key === "Escape") document.getElementById("zoom").style.display = "none"; });
+
+function renderFooter() {
+  let f = document.querySelector("footer.actions");
+  if (!f) { f = document.createElement("footer"); f.className = "actions"; document.body.appendChild(f); }
+  f.innerHTML = `
+    <input id="note" placeholder="Nota facoltativa: cosa hai cambiato o perché (finisce in revisione.tsv)">
+    <button onclick="save(false)">Salva senza approvare</button>
+    <button class="primary" onclick="save(true, true)">Approva e vai al prossimo</button>`;
+}
+function hideFooter() { const f = document.querySelector("footer.actions"); if (f) f.remove(); }
+
+async function save(done, next) {
+  for (const [k, p] of file.pagine.entries()) if (p.editing) await stopEdit(k);
+  const unjudged = file.dubbi.filter((_, i) => !file.giudizi[i]).length;
+  if (done && unjudged && !confirm(`${unjudged} dubbi dell'agente sono ancora gialli, senza un sì o un no. Approvo lo stesso?`)) return;
+  const wrong = file.dubbi.map((_, i) => i).filter(i => file.giudizi[i] === "sbagliato");
+  const changed = file.pagine.some(p => p.original !== undefined && p.md !== p.original);
+  if (done && wrong.length && !changed && !confirm(`Hai segnato sbagliato il dubbio ${wrong.map(i => i + 1).join(", ")}, ma il riferimento non è cambiato: così la misura non vede la correzione. Clicca il numero rosso e poi "No, lo correggo" per sistemarlo.\n\nApprovo lo stesso?`)) return;
+  const md = file.pagine.map(p => p.md).join("");
+  const note = document.getElementById("note").value;
+  file = await api("/api/salva", {nome: file.nome, md, fatto: done, nota: note, giudizi: file.giudizi});
+  file.giudizi = Object.fromEntries(file.dubbi.map((d, i) => [i, d.giudizio]));
+  dirty = false;
+  state = await api("/api/stato");
+  progress();
+  toast(done ? "Approvato e salvato" : "Salvato");
+  if (next) {
+    const names = state.files.map(f => f.nome), start = names.indexOf(file.nome);
+    const following = [...state.files.slice(start + 1), ...state.files.slice(0, start)].find(f => !f.fatto);
+    location.hash = following ? "#/f/" + following.nome : "#/";
+  } else showFile(file.nome);
+}
+
+// --- navigazione ---
+let current = location.hash;
+async function route() {
+  if (dirty && !confirm("Ci sono modifiche non salvate su questo file. Le perdo?")) { history.replaceState(null, "", current); return; }
+  current = location.hash;
+  const m = location.hash.match(/^#\/f\/(reale\d{3})(?:\/(\d+))?/);
+  try {
+    if (m) { if (file && file.nome !== m[1]) file = null; await showFile(m[1], m[2] ? +m[2] : null); }
+    else { hideFooter(); await showHome(); }
+    if (!m || !m[2]) window.scrollTo(0, 0);
+  } catch (e) { app.innerHTML = `<div class="card">Errore: ${esc(e.message)}</div>`; }
+}
+window.addEventListener("hashchange", route);
+window.addEventListener("beforeunload", e => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
+route();
+</script>
+</body>
+</html>

@@ -1,6 +1,6 @@
 import pytest
 
-from siia43.eval.documents.metrics import score, teds
+from siia43.eval.documents.metrics import parse, score, teds
 
 DOC = "# T\n\n- x\n    1. y\n\n| a | b |\n| --- | --- |\n| 1 | 2<br>3 |\n"
 
@@ -47,3 +47,10 @@ def test_words_ignore_order_text_does_not():
     a, b = "Primo blocco di testo.\n\nSecondo blocco, diverso.", "Secondo blocco, diverso.\n\nPrimo blocco di testo."
     assert score(a, b)["words"] == 1 and score(a, b)["text"] < 1
     assert score(a, "Primo blocco di testo.")["words"] < 1
+
+
+def test_notes_count_the_same_wherever_they_are_written():
+    at_end = "# T\n\nUno[^1] due.\n\nTesto finale.\n\n[^1]: Nota.\n\n    Secondo paragrafo della nota.\n"
+    on_page = "# T\n\nUno[^1] due.\n\n[^1]: Nota.\n\n    Secondo paragrafo della nota.\n\nTesto finale.\n"
+    assert score(on_page, at_end)["text"] == 1.0
+    assert parse(on_page).text[-1] == "[^1]: Nota. Secondo paragrafo della nota."

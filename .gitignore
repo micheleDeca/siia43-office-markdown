@@ -24,6 +24,8 @@ riferimento-documenti/*
 !riferimento-documenti/campione.tsv
 !riferimento-documenti/revisione.tsv
 !riferimento-documenti/agente/
+!riferimento-documenti/revisione.json
+!riferimento-documenti/dubbi-semplici.json
 
 # Uscite e campioni che gli script rigenerano
 prove-preliminari/rerun/output/

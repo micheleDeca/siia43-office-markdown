@@ -1,16 +1,16 @@
 nome	famiglia	fascia	stato	cosa è cambiato
-reale002	documento	grande	da controllare	
-reale005	documento	piccolo	da controllare	
-reale007	documento	grande	da controllare	
-reale015	documento	grande	da controllare	
-reale018	documento	medio	da controllare	
-reale021	documento	grande	da controllare	
-reale022	documento	medio	da controllare	
-reale029	documento	medio	da controllare	
-reale030	documento	piccolo	da controllare	
-reale034	documento	piccolo	da controllare	
-reale038	documento	piccolo	da controllare	
-reale041	presentazione	medio	da controllare	
-reale044	presentazione	grande	da controllare	
-reale054	presentazione	medio	da controllare	
-reale060	presentazione	piccolo	da controllare	
+reale002	documento	grande	fatto	nessuna modifica | le note stanno tutte in fondo alla pagina in cui copaiono non alla fine
+reale005	documento	piccolo	fatto	nessuna modifica
+reale007	documento	grande	fatto	accordo con l'agente: modifiche minime | 8 sono note a pie di pagina cioe riferimenti
+reale015	documento	grande	fatto	nessuna modifica
+reale018	documento	medio	fatto	nessuna modifica
+reale021	documento	grande	fatto	nessuna modifica
+reale022	documento	medio	fatto	nessuna modifica
+reale029	documento	medio	fatto	nessuna modifica
+reale030	documento	piccolo	fatto	nessuna modifica
+reale034	documento	piccolo	fatto	nessuna modifica
+reale038	documento	piccolo	fatto	nessuna modifica
+reale041	presentazione	medio	fatto	nessuna modifica
+reale044	presentazione	grande	fatto	nessuna modifica
+reale054	presentazione	medio	fatto	nessuna modifica
+reale060	presentazione	piccolo	fatto	nessuna modifica

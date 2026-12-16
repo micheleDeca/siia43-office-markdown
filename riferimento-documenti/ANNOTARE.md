@@ -49,7 +49,8 @@ In `pagine/realeNNN/`:
 
 ## Note a piè di pagina e di chiusura
 
-18. Il richiamo diventa `[^1]`, subito dopo la parola dove sta il numerino. Il testo della nota va in fondo al documento, come `[^1]: testo della nota`. Le note si numerano 1, 2, 3 nell'ordine in cui compaiono, anche se nel documento usano simboli o numeri romani.
+18. Il richiamo diventa `[^1]`, subito dopo la parola dove sta il numerino. Il testo della nota va in fondo al documento, come `[^1]: testo della nota`. Le note si numerano 1, 2, 3 nell'ordine in cui compaiono, anche se nel documento usano simboli o numeri romani. Le definizioni si possono scrivere anche in fondo alla pagina in cui compaiono: le metriche le confrontano sempre come se fossero in fondo al documento.
+18b. Anche i rimandi scritti a mano sono note: numeri in apice nel testo con l'elenco delle fonti in fondo (per esempio «SMRR.¹˒²» e poi «1 MS Prevalence…»). Si scrivono `SMRR.[^1][^2]` e `[^1]: MS Prevalence…`, anche se nel file non sono note vere. Decisione di Michele del 16 dicembre, su reale007.
 
 ## Presentazioni
 
