@@ -167,20 +167,20 @@ Per le prove grandi conviene comunque un tetto esterno:
 systemd-run --user --scope -p MemoryMax=100G -p MemorySwapMax=0 -- python -m siia43.cli run ...
 ```
 
-## 6. Fedeltà su documenti veri (provvisoria)
+## 6. Fedeltà su documenti veri
 
-Sono i 30 file della metà "misura" del campione di `riferimento-documenti/` (20 documenti, 10 presentazioni), ognuno misurato anche nelle due versioni fatte con LibreOffice: 90 conversioni. I riferimenti li ha scritti un agente guardando le pagine, secondo `ANNOTARE.md`. **Sono provvisori finché non è finito il controllo a campione** di 15 file (`revisione.tsv`, `review.py`). La riga è la pipeline intera, con il router e le riserve:
+Sono i 30 file della metà "misura" del campione di `riferimento-documenti/` (20 documenti, 10 presentazioni), ognuno misurato anche nelle due versioni fatte con LibreOffice: 90 conversioni. I riferimenti li ha scritti un agente guardando le pagine, secondo `ANNOTARE.md`, e Michele ne ha controllati 15 (sotto). La riga è la pipeline intera, con il router e le riserve:
 
 | Tipo | File | Mediana s | Testo | Parole | Titoli | Elenchi | Tabelle | Media |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| docx | 20 | 0,086 | 0,952 | 0,982 | 0,165 | 0,648 | 0,680 | 0,611 |
-| odt | 20 | 0,062 | 0,950 | 0,981 | 0,173 | 0,648 | 0,672 | 0,611 |
-| doc | 20 | 0,332 | 0,952 | 0,982 | 0,165 | 0,648 | 0,666 | 0,608 |
-| pptx | 10 | 0,043 | 0,828 | 0,952 | 0,526 | 0,753 | 0,582 | 0,672 |
-| odp | 10 | 0,251 | 0,572 | 0,750 | 0,242 | 0,765 | 0,443 | 0,505 |
-| ppt | 10 | 0,473 | 0,816 | 0,942 | 0,420 | 0,750 | 0,564 | 0,637 |
+| docx | 20 | 0,082 | 0,952 | 0,982 | 0,165 | 0,662 | 0,680 | 0,615 |
+| odt | 20 | 0,074 | 0,950 | 0,981 | 0,173 | 0,662 | 0,672 | 0,614 |
+| doc | 20 | 0,345 | 0,952 | 0,982 | 0,165 | 0,662 | 0,666 | 0,611 |
+| pptx | 10 | 0,075 | 0,828 | 0,952 | 0,526 | 0,753 | 0,582 | 0,672 |
+| odp | 10 | 0,247 | 0,572 | 0,750 | 0,242 | 0,765 | 0,443 | 0,505 |
+| ppt | 10 | 0,439 | 0,816 | 0,942 | 0,420 | 0,750 | 0,564 | 0,637 |
 
-Nessun file fallito. Tra i tool usati da soli, Docling con l'adattatore è il migliore su ogni formato e dà gli stessi punteggi della pipeline, a meno di 0,005. Come leggerla:
+Nessun file fallito (MarkItDown da solo fallisce su un .ppt). Sui .docx la pipeline è la migliore (0,615, contro 0,607 di MarkItDown con l'adattatore e 0,606 di Docling con l'adattatore); sugli altri formati Docling con l'adattatore la eguaglia o la supera di 0,002 al massimo. Come leggerla:
 
 - **Il testo c'è quasi tutto** (Parole 0,98 sui documenti, 0,95 sulle presentazioni). Testo è più basso perché nelle diapositive l'ordine delle caselle è spesso ambiguo: in reale060 le parole coincidono al 99,9% e Testo vale 0,48, solo per l'ordine.
 - **I titoli sono il problema vero.** Nei 20 documenti i riferimenti hanno 205 titoli, ma solo 90 paragrafi hanno uno stile da titolo, quasi tutti in 2 documenti. Gli altri sono paragrafi brevi in grassetto: i tool li scrivono come `**testo**` e non come titoli. Si può provare a promuoverli nell'adattatore (paragrafo breve, tutto in grassetto, staccato; livello dalla dimensione del carattere), ma va messo a punto sull'altra metà del campione, non su questa.
@@ -188,9 +188,17 @@ Nessun file fallito. Tra i tool usati da soli, Docling con l'adattatore è il mi
 - **Gli .odp perdono testo** (Parole 0,75 contro 0,95 dei .pptx da cui sono fatti). Da capire se la perdita è nella conversione di LibreOffice o nella lettura di Docling.
 - La prima versione della metrica Testo guardava solo il testo fuori dalle tabelle, e un disaccordo su cosa è tabella la mandava a 0,07 anche senza parole perse. Ora le celle contano come testo, e c'è la colonna Parole; sui sintetici non cambia nulla (sezione 1).
 
+### Il controllo dei riferimenti
+
+Michele ha controllato 15 dei 30 riferimenti, 5 per fascia di dimensione (`revisione.tsv`), con la pagina `review.py serve`: per ogni pagina il documento vero accanto al riferimento, e i dubbi dell'agente (67, riscritti come domande semplici in `dubbi-semplici.json`) accanto al punto di cui parlano, da confermare o correggere.
+
+- **63 dubbi confermati, 3 sbagliati, 1 senza giudizio.** I 3 sbagliati hanno portato a due regole nuove della guida: le note si possono scrivere anche in fondo alla pagina, e la metrica le confronta sempre come se fossero in fondo al documento (regola 18); i rimandi scritti a mano, numeri in apice con l'elenco delle fonti in fondo, sono note `[^n]` anche se nel file non lo sono (regola 18b, su reale007).
+- **Accordo tra il riferimento dell'agente e quello controllato**, con le stesse metriche dei convertitori, media sui 15 file: Testo 1,000, Parole 1,000, Titoli 1,000, Elenchi 0,982, Tabelle 1,000. È cambiato solo reale007.
+- **Il limite.** Il controllo è partito dalle scelte dell'agente, da confermare con un sì o un no, e così si tende a confermare: l'accordo dice che Michele non ha trovato errori, non che due persone indipendenti scriverebbero lo stesso riferimento. Per misurarlo servirebbe una seconda annotazione fatta da zero sugli stessi file.
+
 ## 7. Cosa manca
 
-- **Controllo dei riferimenti e seconda metà.** La sezione 6 è provvisoria finché Michele non ha controllato 15 riferimenti; poi vanno scritti i riferimenti della metà "messa a punto", che servono a correggere gli adattatori (titoli in grassetto, cornici a una colonna, .odp).
+- **Seconda metà del campione.** Vanno scritti i riferimenti della metà "messa a punto", che servono a correggere gli adattatori (titoli in grassetto, cornici a una colonna, .odp) senza toccare la metà con cui si misura.
 - **.odt e .odp veri.** Nei corpora scaricati non ce ne sono: NapierOne ha solo .ods, la cartella 000 di GovDocs1 nessuno. Gli .odt della sezione 2 sono fatti con LibreOffice.
 - Docling non dice dove stavano i richiami delle note, e su un paragrafo con una formula ha perso link e barrato. Le note decidono già il tool. Le formule sono in 1 documento su 400.
 
@@ -206,6 +214,7 @@ python -m siia43.eval.documents.scaling CORPORA --workers 1,2,4,8,16,32,64      
 python -m siia43.eval.documents.bench riferimento-documenti --half misura --pipeline --json reali.json          # sezione 6
 python -m siia43.eval.documents.review prepara riferimento-documenti    # sceglie i 15 file da controllare
 python -m siia43.eval.documents.review accordo riferimento-documenti    # quanto le correzioni hanno cambiato
+python -m siia43.eval.documents.review serve riferimento-documenti --host INDIRIZZO --port 8765   # la pagina per il controllo
 ```
 
 I corpora sono in `/mnt/dati/semantics/corpora` (vedi `LEGGIMI.md` lì dentro). Le copie di lavoro vanno su un disco locale: di norma `/tmp`.
