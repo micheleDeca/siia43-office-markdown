@@ -54,3 +54,9 @@ def test_notes_count_the_same_wherever_they_are_written():
     on_page = "# T\n\nUno[^1] due.\n\n[^1]: Nota.\n\n    Secondo paragrafo della nota.\n\nTesto finale.\n"
     assert score(on_page, at_end)["text"] == 1.0
     assert parse(on_page).text[-1] == "[^1]: Nota. Secondo paragrafo della nota."
+
+
+def test_upper_and_lower_case_do_not_count():
+    small_caps = "# EXECUTIVE SUMMARY\n\n- PRIMA VOCE\n\n| A | B |\n| --- | --- |\n| UNO | DUE |\n\nTESTO.\n"
+    as_saved = "# Executive Summary\n\n- Prima voce\n\n| a | b |\n| --- | --- |\n| uno | due |\n\nTesto.\n"
+    assert all(v == 1.0 for v in score(small_caps, as_saved).values())

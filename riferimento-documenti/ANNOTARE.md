@@ -23,7 +23,7 @@ In `pagine/realeNNN/`:
    - i commenti e le revisioni: si scrive il testo come appare, senza le parti cancellate;
    - il testo dentro le immagini (fotografie, scansioni, schermate, grafici): i convertitori non lo leggono e non deve contare.
 3. **Immagini, grafici, loghi:** `<!-- image -->` dove si trovano. È facoltativo: le metriche ignorano i commenti.
-4. **Il testo si copia esatto:** non si correggono refusi, non si traduce, non si riformula. Ogni paragrafo sta su una riga sola: le righe spezzate dall'impaginazione si uniscono, e una parola divisa a fine riga con il trattino si ricompone.
+4. **Il testo si copia esatto:** non si correggono refusi, non si traduce, non si riformula. Ogni paragrafo sta su una riga sola: le righe spezzate dall'impaginazione si uniscono, e una parola divisa a fine riga con il trattino si ricompone. Maiuscole e minuscole non contano nelle metriche: il maiuscoletto si può scrivere come appare (TUTTO MAIUSCOLO) o come è nel file (decisione di Michele del 17 dicembre).
 5. **La formattazione non conta:** grassetto, corsivo, sottolineato, colori e caratteri si possono omettere. Dei link conta il testo; `[testo](indirizzo)` va bene, ma non è necessario.
 6. **L'indice automatico** si scrive come testo, una voce per riga e senza numeri di pagina.
 
@@ -41,7 +41,7 @@ In `pagine/realeNNN/`:
 
 ## Tabelle
 
-13. **Una griglia di dati è una tabella Markdown** (`| a | b |`): righe e colonne che si leggono per riga, con almeno 2 righe e 2 colonne, con o senza bordi. Restano testo normale, letto colonna per colonna, i blocchi affiancati che non sono dati: firme, indirizzi, intestazioni di lettera. Resta testo normale anche una tabella di una sola cella, o un riquadro. Quando dall'immagine non si capisce, si sceglie e si segnala la scelta come dubbia.
+13. **Una griglia di dati è una tabella Markdown** (`| a | b |`): righe e colonne che si leggono per riga, con almeno 2 righe e 2 colonne, con o senza bordi, anche quando nel file è fatta solo con le tabulazioni o con gli spazi. Restano testo normale, letto colonna per colonna, i blocchi affiancati che non sono dati: firme, indirizzi, intestazioni di lettera. Resta testo normale anche una tabella di una sola cella, o un riquadro, e una cornice a una sola colonna con più righe, anche se nel file è una tabella (decisioni di Michele del 17 dicembre). Quando dall'immagine non si capisce, si sceglie e si segnala la scelta come dubbia.
 14. **La prima riga della tabella Markdown è l'intestazione** (i nomi di colonna). Se l'intestazione occupa più righe, con etichette di gruppo sopra più colonne, i nomi si compongono con " · ": `Q1 · Gen`, `Q1 · Feb`. Se la tabella non ha nomi di colonna, la sua prima riga fa da intestazione.
 15. **Una riga in cima che occupa tutta la larghezza** è il titolo della tabella. Non è una riga della tabella: va prima, come paragrafo in grassetto (`**Titolo**`).
 16. **Le celle unite nel corpo ripetono il loro testo** in ogni riga e colonna che coprono.

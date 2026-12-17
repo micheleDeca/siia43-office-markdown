@@ -43,6 +43,8 @@ Le metriche (`metrics.py`) leggono i due Markdown con lo stesso parser, quindi "
 - **Elenchi:** F1 sulle voci, con profondità e tipo puntato o numerato.
 - **Tabelle:** TEDS medio, con le celle unite ripetute; una tabella mancante vale 0.
 
+In tutte le misure maiuscole e minuscole non contano (il maiuscoletto è uno stile, non contenuto), i numeri di sezione e i marcatori degli elenchi all'inizio di titoli e voci sono ignorati, e le definizioni delle note `[^1]: …` contano come se fossero in fondo al documento, perché in Markdown la loro posizione non cambia il documento.
+
 Come leggerla:
 
 - **L'1.000 degli adattatori è un tetto, non una misura.** Il generatore contiene i casi che conosciamo, e su quelli abbiamo scritto gli adattatori. La misura su documenti veri è nelle sezioni 2 e 6.
@@ -173,14 +175,14 @@ Sono i 30 file della metà "misura" del campione di `riferimento-documenti/` (20
 
 | Tipo | File | Mediana s | Testo | Parole | Titoli | Elenchi | Tabelle | Media |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| docx | 20 | 0,082 | 0,952 | 0,982 | 0,165 | 0,662 | 0,680 | 0,615 |
-| odt | 20 | 0,074 | 0,950 | 0,981 | 0,173 | 0,662 | 0,672 | 0,614 |
-| doc | 20 | 0,345 | 0,952 | 0,982 | 0,165 | 0,662 | 0,666 | 0,611 |
+| docx | 20 | 0,082 | 0,960 | 0,982 | 0,165 | 0,662 | 0,680 | 0,617 |
+| odt | 20 | 0,074 | 0,958 | 0,981 | 0,173 | 0,662 | 0,672 | 0,616 |
+| doc | 20 | 0,345 | 0,960 | 0,982 | 0,165 | 0,662 | 0,667 | 0,613 |
 | pptx | 10 | 0,075 | 0,828 | 0,952 | 0,526 | 0,753 | 0,582 | 0,672 |
-| odp | 10 | 0,247 | 0,572 | 0,750 | 0,242 | 0,765 | 0,443 | 0,505 |
-| ppt | 10 | 0,439 | 0,816 | 0,942 | 0,420 | 0,750 | 0,564 | 0,637 |
+| odp | 10 | 0,247 | 0,573 | 0,750 | 0,242 | 0,765 | 0,443 | 0,506 |
+| ppt | 10 | 0,439 | 0,817 | 0,942 | 0,420 | 0,750 | 0,564 | 0,638 |
 
-Nessun file fallito (MarkItDown da solo fallisce su un .ppt). Sui .docx la pipeline è la migliore (0,615, contro 0,607 di MarkItDown con l'adattatore e 0,606 di Docling con l'adattatore); sugli altri formati Docling con l'adattatore la eguaglia o la supera di 0,002 al massimo. Come leggerla:
+Nessun file fallito (MarkItDown da solo fallisce su un .ppt). Sui .docx la pipeline è la migliore (0,617, contro 0,609 di MarkItDown con l'adattatore e 0,608 di Docling con l'adattatore); sugli altri formati Docling con l'adattatore la eguaglia o la supera di 0,002 al massimo. I tempi sono della misura del 16 dicembre, a macchina scarica; i punteggi sono del 17, con maiuscole e minuscole che non contano (rispetto al 16 Testo sale di 0,008 sui documenti, il resto non cambia). Come leggerla:
 
 - **Il testo c'è quasi tutto** (Parole 0,98 sui documenti, 0,95 sulle presentazioni). Testo è più basso perché nelle diapositive l'ordine delle caselle è spesso ambiguo: in reale060 le parole coincidono al 99,9% e Testo vale 0,48, solo per l'ordine.
 - **I titoli sono il problema vero.** Nei 20 documenti i riferimenti hanno 205 titoli, ma solo 90 paragrafi hanno uno stile da titolo, quasi tutti in 2 documenti. Gli altri sono paragrafi brevi in grassetto: i tool li scrivono come `**testo**` e non come titoli. Si può provare a promuoverli nell'adattatore (paragrafo breve, tutto in grassetto, staccato; livello dalla dimensione del carattere), ma va messo a punto sull'altra metà del campione, non su questa.
@@ -193,6 +195,7 @@ Nessun file fallito (MarkItDown da solo fallisce su un .ppt). Sui .docx la pipel
 Michele ha controllato 15 dei 30 riferimenti, 5 per fascia di dimensione (`revisione.tsv`), con la pagina `review.py serve`: per ogni pagina il documento vero accanto al riferimento, e i dubbi dell'agente (67, riscritti come domande semplici in `dubbi-semplici.json`) accanto al punto di cui parlano, da confermare o correggere.
 
 - **63 dubbi confermati, 3 sbagliati, 1 senza giudizio.** I 3 sbagliati hanno portato a due regole nuove della guida: le note si possono scrivere anche in fondo alla pagina, e la metrica le confronta sempre come se fossero in fondo al documento (regola 18); i rimandi scritti a mano, numeri in apice con l'elenco delle fonti in fondo, sono note `[^n]` anche se nel file non lo sono (regola 18b, su reale007).
+- **Le tre decisioni sulla guida** rimaste aperte le ha prese Michele il 17 dicembre: una griglia allineata con tabulazioni o spazi è una tabella; una cornice a una colonna in una diapositiva è testo; maiuscole e minuscole non contano nelle metriche.
 - **Accordo tra il riferimento dell'agente e quello controllato**, con le stesse metriche dei convertitori, media sui 15 file: Testo 1,000, Parole 1,000, Titoli 1,000, Elenchi 0,982, Tabelle 1,000. È cambiato solo reale007.
 - **Il limite.** Il controllo è partito dalle scelte dell'agente, da confermare con un sì o un no, e così si tende a confermare: l'accordo dice che Michele non ha trovato errori, non che due persone indipendenti scriverebbero lo stesso riferimento. Per misurarlo servirebbe una seconda annotazione fatta da zero sugli stessi file.
 

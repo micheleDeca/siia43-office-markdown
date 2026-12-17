@@ -221,8 +221,16 @@ def _words_f1(ref: list[str], got: list[str]) -> float:
     return 2 * common / (sum(a.values()) + sum(b.values()))
 
 
+def _casefold(s: Structure) -> Structure:
+    """Maiuscole e minuscole non contano: il maiuscoletto è uno stile, non contenuto."""
+    return Structure(headings=[(level, text.casefold()) for level, text in s.headings],
+                     items=[(depth, ordered, text.casefold()) for depth, ordered, text in s.items],
+                     tables=[[[cell.casefold() for cell in row] for row in table] for table in s.tables],
+                     text=[t.casefold() for t in s.text])
+
+
 def score(reference: str, markdown: str) -> dict[str, float | None]:
-    ref, got = parse(reference), parse(markdown)
+    ref, got = _casefold(parse(reference)), _casefold(parse(markdown))
     return {
         "text": Levenshtein.normalized_similarity("\n".join(ref.text), "\n".join(got.text)),
         "words": _words_f1(ref.text, got.text),

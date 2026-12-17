@@ -97,5 +97,9 @@
    "4": "giusto"
   }
  },
- "guida": {}
+ "guida": {
+  "griglia_tabulazioni": "sì",
+  "cornice_una_colonna": "no",
+  "maiuscole": "no"
+ }
 }
