@@ -145,7 +145,7 @@ class DoclingConverter:
             markdown = "\n\n".join(parts)
         else:
             markdown = serializer.serialize().text
-        return Result(finish(markdown + self._footnotes(doc)), self._tool)
+        return Result(finish(markdown + self._footnotes(doc), headings_from_bold=not slides), self._tool)
 
     @staticmethod
     def _footnotes(doc: DoclingDocument) -> str:

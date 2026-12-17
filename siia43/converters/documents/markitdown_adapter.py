@@ -38,7 +38,7 @@ class MarkItDownConverter:
             markdown = self._markitdown.convert(str(path)).text_content
         if suffix == ".pptx":
             markdown = _NOTES.sub(self._quote_notes, _SLIDE.sub(r"<!-- slide \1 -->\n", markdown))
-        return Result(finish(markdown), self._tool, warnings)
+        return Result(finish(markdown, headings_from_bold=suffix != ".pptx"), self._tool, warnings)
 
     def _docx(self, path: Path) -> tuple[str, list[str]]:
         """Come fa MarkItDown (mammoth, poi markdownify), ma con le tabelle passate al nostro modello."""

@@ -89,7 +89,7 @@ class PandocConverter:
         markdown = _replace_tables(text, self._tables)
         if source == "odt" and (title := _odt_title(path)):
             markdown = _restore_title(markdown, title)
-        return Result(finish(markdown), self._tool, warnings)
+        return Result(finish(markdown, headings_from_bold=source != "pptx"), self._tool, warnings)
 
     def _ask(self, source: str, data: bytes) -> tuple[str, list[str]]:
         if self._process is None or self._process.poll() is not None:

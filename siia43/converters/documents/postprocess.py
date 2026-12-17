@@ -42,11 +42,75 @@ def _compact_row(line: str) -> str:
     return "| " + " | ".join(c.strip() for c in cells) + " |"
 
 
-def finish(markdown: str) -> str:
-    """Titoli a partire dal livello 1, tabelle compatte, mai più di una riga vuota di fila."""
+_BOLD_LINE = re.compile(r"(\*\*\*?|___?)(?=\S)(.+?)(?<=\S)\1")
+_LEADER = re.compile(r"…{2,}|\.{4,}|_{3,}")
+_NOT_TEXT = re.compile(r"\s*(?:#|\||<!--|\[\^)")            # titolo, tabella, commento, nota
+_ITEM = re.compile(r"\s*(?:[-*+>]|\d+[.)])\s+")                # voce di elenco o citazione
+_MAX_WORDS = 12
+
+
+def _paragraphs(lines: list[tuple[str, bool]]) -> list[tuple[int, int]]:
+    """Inizio e fine (esclusa) di ogni paragrafo: righe di seguito, non vuote e fuori dal codice."""
+    spans, start = [], None
+    for i, (line, code) in enumerate(lines + [("", False)]):
+        if line.strip() and not code:
+            start = i if start is None else start
+        elif start is not None:
+            spans.append((start, i))
+            start = None
+    return spans
+
+
+def bold_headings(markdown: str) -> str:
+    """Promuove a titolo i paragrafi brevi tutti in grassetto che aprono una parte del documento.
+
+    Nei documenti veri la maggior parte dei titoli non ha uno stile da titolo: è una riga in
+    grassetto, staccata, seguita dal testo. La regola chiede tutto: una riga sola tutta in grassetto,
+    al massimo 12 parole, che comincia con una maiuscola o una cifra e non finisce col punto (una
+    frase intera in grassetto non è un titolo), senza tabulazioni né puntini da compilare, seguita da testo normale, anche una voce di elenco (più di 12 parole, o che
+    finisce col punto).
+    Il livello è uno sotto l'ultimo titolo vero; senza titoli veri, 1 per la prima riga del
+    documento e 2 per le altre. Messa a punto sulla metà "messa a punto" del campione.
+    """
+    lines = list(mark_code(markdown.split("\n")))
+    spans = _paragraphs(lines)
+    out = [line for line, _ in lines]
+    last = 0                      # livello dell'ultimo titolo vero
+    seen_text = False
+    for k, (start, end) in enumerate(spans):
+        first = lines[start][0]
+        if m := _HEADING.match(first):
+            last = len(m.group(1))
+            seen_text = True
+            continue
+        m = _BOLD_LINE.fullmatch(first.strip())
+        inner = m.group(2).strip() if m and end - start == 1 else ""
+        nxt = spans[k + 1] if k + 1 < len(spans) else None
+        if inner and nxt and len(inner.split()) <= _MAX_WORDS and (inner[0].isupper() or inner[0].isdigit()) \
+                and "\t" not in inner and not _LEADER.search(inner) and "**" not in inner \
+                and not inner.endswith((".", ";", ",")):
+            body = _ITEM.sub("", " ".join(lines[i][0].strip() for i in range(*nxt)), count=1)
+            if not _NOT_TEXT.match(lines[nxt[0]][0]) and not _BOLD_LINE.fullmatch(body) \
+                    and (len(body.split()) > 12 or body.endswith(".")):
+                level = min(last + 1, 6) if last else (1 if not seen_text else 2)
+                out[start] = "#" * level + " " + inner
+                continue
+        if not first.lstrip().startswith("<!--"):
+            seen_text = True
+    return "\n".join(out)
+
+
+def finish(markdown: str, headings_from_bold: bool = False) -> str:
+    """Titoli a partire dal livello 1, tabelle compatte, mai più di una riga vuota di fila.
+
+    Con headings_from_bold anche le righe in grassetto che fanno da titolo diventano titoli
+    (bold_headings); vale per i documenti, non per le diapositive."""
     marked = list(mark_code(markdown.replace("\r\n", "\n").split("\n")))
     levels = [len(m.group(1)) for line, code in marked if not code and (m := _HEADING.match(line))]
     lift = 1 - min(levels, default=1)       # Docling fa partire i titoli dal livello 2
+    if headings_from_bold:
+        marked = list(mark_code(bold_headings(shift_headings(markdown.replace("\r\n", "\n"), lift)).split("\n")))
+        lift = 0
 
     out: list[str] = []
     for line, code in marked:

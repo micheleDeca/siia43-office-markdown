@@ -175,17 +175,17 @@ Sono i 30 file della metà "misura" del campione di `riferimento-documenti/` (20
 
 | Tipo | File | Mediana s | Testo | Parole | Titoli | Elenchi | Tabelle | Media |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| docx | 20 | 0,082 | 0,960 | 0,982 | 0,165 | 0,662 | 0,680 | 0,617 |
-| odt | 20 | 0,074 | 0,958 | 0,981 | 0,173 | 0,662 | 0,672 | 0,616 |
-| doc | 20 | 0,345 | 0,960 | 0,982 | 0,165 | 0,662 | 0,667 | 0,613 |
-| pptx | 10 | 0,075 | 0,828 | 0,952 | 0,526 | 0,753 | 0,582 | 0,672 |
-| odp | 10 | 0,247 | 0,573 | 0,750 | 0,242 | 0,765 | 0,443 | 0,506 |
-| ppt | 10 | 0,439 | 0,817 | 0,942 | 0,420 | 0,750 | 0,564 | 0,638 |
+| docx | 20 | 0,092 | 0,960 | 0,982 | 0,508 | 0,662 | 0,680 | 0,703 |
+| odt | 20 | 0,067 | 0,958 | 0,981 | 0,417 | 0,662 | 0,672 | 0,677 |
+| doc | 20 | 0,379 | 0,960 | 0,982 | 0,524 | 0,662 | 0,667 | 0,703 |
+| pptx | 10 | 0,094 | 0,828 | 0,952 | 0,526 | 0,753 | 0,582 | 0,672 |
+| odp | 10 | 0,341 | 0,573 | 0,750 | 0,242 | 0,765 | 0,443 | 0,506 |
+| ppt | 10 | 0,488 | 0,817 | 0,942 | 0,420 | 0,750 | 0,564 | 0,638 |
 
-Nessun file fallito (MarkItDown da solo fallisce su un .ppt). Sui .docx la pipeline è la migliore (0,617, contro 0,609 di MarkItDown con l'adattatore e 0,608 di Docling con l'adattatore); sugli altri formati Docling con l'adattatore la eguaglia o la supera di 0,002 al massimo. I tempi sono della misura del 16 dicembre, a macchina scarica; i punteggi sono del 17, con maiuscole e minuscole che non contano (rispetto al 16 Testo sale di 0,008 sui documenti, il resto non cambia). Come leggerla:
+Nessun file fallito (MarkItDown da solo fallisce su un .ppt). Con la regola sui titoli in grassetto (sotto) i tre tool con l'adattatore sono vicini: sui .docx MarkItDown fa 0,719, la pipeline 0,703, Docling 0,698; sulla metà "messa a punto" l'ordine è opposto (Docling 0,550, MarkItDown 0,526). Su 20 documenti per metà la differenza sta nel rumore, e il router non si sceglie guardando la metà con cui si misura: resta Docling, che sulle caselle di testo e sugli elenchi è più solido. Come leggerla:
 
 - **Il testo c'è quasi tutto** (Parole 0,98 sui documenti, 0,95 sulle presentazioni). Testo è più basso perché nelle diapositive l'ordine delle caselle è spesso ambiguo: in reale060 le parole coincidono al 99,9% e Testo vale 0,48, solo per l'ordine.
-- **I titoli sono il problema vero.** Nei 20 documenti i riferimenti hanno 205 titoli, ma solo 90 paragrafi hanno uno stile da titolo, quasi tutti in 2 documenti. Gli altri sono paragrafi brevi in grassetto: i tool li scrivono come `**testo**` e non come titoli. Si può provare a promuoverli nell'adattatore (paragrafo breve, tutto in grassetto, staccato; livello dalla dimensione del carattere), ma va messo a punto sull'altra metà del campione, non su questa.
+- **I titoli erano il problema vero, e ora lo sono meno.** Nei 20 documenti i riferimenti hanno 205 titoli, ma solo 90 paragrafi hanno uno stile da titolo, quasi tutti in 2 documenti; gli altri sono righe brevi in grassetto, che i tool scrivono `**testo**`. Sulla metà "messa a punto" (116 titoli trovati nei .docx) 23 hanno uno stile da titolo, 70 sono tutti in grassetto, 15 hanno solo un carattere più grande, 22 nessuno dei due. Da lì la regola di `postprocess.bold_headings`, per i documenti e non per le diapositive: diventa titolo una riga sola tutta in grassetto, di al massimo 12 parole, che comincia con una maiuscola o una cifra, non finisce col punto, non ha tabulazioni né puntini da compilare, ed è seguita da testo normale (anche una voce di elenco) di più di 12 parole o che finisce col punto; il livello è uno sotto l'ultimo titolo vero, o 1 per la prima riga e 2 per le altre se non ce ne sono. Sulla metà "messa a punto" i titoli dei .docx passano da 0,126 a 0,262; poi, a regola fissata, una sola misura sulla metà "misura": da 0,165 a 0,508 sui .docx, da 0,165 a 0,524 sui .doc, da 0,173 a 0,417 sugli .odt, e la media dei .docx da 0,617 a 0,703. Sui sintetici non cambia niente (1,000). Restano fuori i titoli solo sottolineati o solo più grandi (il Markdown dei tool non lo dice), e una riga in grassetto seguita da un'altra riga in grassetto.
 - **Le tabelle dipendono da cosa si chiama tabella.** Una griglia allineata con le tabulazioni (reale018) per chi guarda è una tabella, per i tool è testo; al contrario le cornici a una colonna delle diapositive (reale045) per i tool sono tabelle, per chi guarda no.
 - **Gli .odp perdono testo** (Parole 0,75 contro 0,95 dei .pptx da cui sono fatti). Da capire se la perdita è nella conversione di LibreOffice o nella lettura di Docling.
 - La prima versione della metrica Testo guardava solo il testo fuori dalle tabelle, e un disaccordo su cosa è tabella la mandava a 0,07 anche senza parole perse. Ora le celle contano come testo, e c'è la colonna Parole; sui sintetici non cambia nulla (sezione 1).
@@ -201,7 +201,7 @@ Michele ha controllato 15 dei 30 riferimenti, 5 per fascia di dimensione (`revis
 
 ## 7. Cosa manca
 
-- **Seconda metà del campione.** Vanno scritti i riferimenti della metà "messa a punto", che servono a correggere gli adattatori (titoli in grassetto, cornici a una colonna, .odp) senza toccare la metà con cui si misura.
+- **La metà "messa a punto"** ha i suoi 30 riferimenti, scritti dagli agenti con la guida aggiornata il 17 dicembre (dubbi in `dubbi-agente.md`, lotti 8–14) e non controllati da Michele: servono solo a mettere a punto gli adattatori. Restano da fare lì le cornici a una colonna delle diapositive e la perdita di testo degli .odp.
 - **.odt e .odp veri.** Nei corpora scaricati non ce ne sono: NapierOne ha solo .ods, la cartella 000 di GovDocs1 nessuno. Gli .odt della sezione 2 sono fatti con LibreOffice.
 - Docling non dice dove stavano i richiami delle note, e su un paragrafo con una formula ha perso link e barrato. Le note decidono già il tool. Le formule sono in 1 documento su 400.
 
