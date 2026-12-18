@@ -1,0 +1,14 @@
+# Confronto della prova su larga scala: markitdown da solo per ogni tipo, senza riserve né LibreOffice.
+converters:
+  markitdown:
+    class: siia43.converters.documents.markitdown_adapter:MarkItDownConverter
+    options: {tables: flat}
+
+defaults:
+  timeout_s: 60
+  memory_mb: 4096
+  min_text_ratio: 0.0      # nessuna riserva: si tiene quello che esce
+
+rules:
+  - kind: [docx, odt, doc, rtf, pptx, odp, ppt, xlsx, xls, ods, xlsb, html]
+    use: [markitdown]

@@ -143,7 +143,7 @@ Campione fisso di 240 documenti leggibili dei corpora (docx, doc, pptx e ppt mes
 | 32 | 3840 | 63.3 | 81% | 45% |
 | 64 | 7680 | **92.1** | 59% | 58% |
 
-Con 64 worker il picco di memoria è 58,6 GB e la pressione sulla memoria resta a 0. A 92 documenti al secondo, 100.000 documenti di questo tipo si convertono in circa 18 minuti. Sopra i 32 worker la resa scende: con 64 processi la banda di memoria della macchina è satura (una copia di memoria pura è 2 volte più lenta con 64 processi che con 32, e 7 volte più lenta che con uno solo).
+Con 64 worker il picco di memoria è 58,6 GB e la pressione sulla memoria resta a 0. A 92 documenti al secondo, 100.000 documenti di questo tipo si convertono in circa 18 minuti; sul corpus vero della sezione 7, con due terzi di formati vecchi, ne servono 70. Sopra i 32 worker la resa scende: con 64 processi la banda di memoria della macchina è satura (una copia di memoria pura è 2 volte più lenta con 64 processi che con 32, e 7 volte più lenta che con uno solo).
 
 Cosa ha portato la velocità da circa 43 a 92 documenti al secondo:
 
@@ -199,7 +199,48 @@ Michele ha controllato 15 dei 30 riferimenti, 5 per fascia di dimensione (`revis
 - **Accordo tra il riferimento dell'agente e quello controllato**, con le stesse metriche dei convertitori, media sui 15 file: Testo 1,000, Parole 1,000, Titoli 1,000, Elenchi 0,982, Tabelle 1,000. È cambiato solo reale007.
 - **Il limite.** Il controllo è partito dalle scelte dell'agente, da confermare con un sì o un no, e così si tende a confermare: l'accordo dice che Michele non ha trovato errori, non che due persone indipendenti scriverebbero lo stesso riferimento. Per misurarlo servirebbe una seconda annotazione fatta da zero sugli stessi file.
 
-## 7. Cosa manca
+## 7. Prova su oltre 100.000 file (18 dicembre 2026)
+
+**Il corpus.** 105.348 file Office veri e pubblici, 109 GB, scaricati con `siia43/eval/scarica_corpora.py` (elenco con sha256 in `corpora/ELENCO-100k.tsv`): 300 archivi di GovDocs1 (52.591 file), i set completi di NapierOne compresi 2.000 file con password e 2.000 con l'intestazione rovinata (36.417), i fogli Enron (15.929), 400 .docx di docx-corpus e gli 11 .xlsb di Apache POI. Per formato: 30.278 .doc, 20.982 .xlsx, 19.156 .ppt, 16.793 .xls, 7.750 .docx, 5.100 .ods, 4.416 .pptx, 500 .pps, 361 .rtf, 11 .xlsb. Due terzi sono formati vecchi, che passano da LibreOffice; i .docx moderni sono pochi perché docx-corpus blocca i download dopo un centinaio di file (risponde 429 per 13 ore), e .odt e .odp veri non ce ne sono.
+
+**La prova** (`siia43/eval/prova_grande.py`, 64 worker, tetto di 100 GB): una conversione completa interrotta apposta tre volte, poi una seconda passata.
+
+| Cosa | Risultato |
+| --- | --- |
+| Convertiti | 100.442 su 105.348 (95,3%), di cui 1.122 doppioni convertiti una volta sola |
+| In quarantena | 4.906: 2.476 di formato non riconosciuto, 2.307 cifrati, 27 con password; restano 96 errori veri (31 oltre il limite di memoria, 30 oltre il tempo, 29 LibreOffice caduto, 6 altri) |
+| Convertiti tra i file leggibili | 100.442 su 100.538 (99,9%) |
+| Tempo totale | 70 minuti, di cui 18 di scansione (impronta sha256 di 109 GB sul disco lento) |
+| Velocità a regime | 32,4 file al secondo |
+| Ctrl-C al 20% | ferma in 60 s, nessun processo rimasto acceso |
+| kill -9 della riga di comando al 45% | nessun processo orfano; alla ripresa 216 file in lavorazione rimessi in coda, nessuno in quarantena per questo |
+| Un LibreOffice ucciso al 70% | la pipeline continua; il file passa al tentativo dopo |
+| Seconda passata | 18 s, non rifà niente |
+| Controlli finali | ogni file "fatto" ha il suo Markdown (100.442 su disco), nessun file scritto a metà |
+| Riproducibilità | 2.000 file a caso riconvertiti: 2.000 uguali byte per byte |
+| Uscita | 14 GB di Markdown |
+
+La velocità è un terzo di quella della sezione 5 (92 al secondo) perché lì il campione era di documenti, qui metà dei file passa da LibreOffice (47.817 conversioni). La memoria del gruppo arriva al tetto di 100 GB, ma è quasi tutta cache dei file letti: nessun worker è stato ucciso dal sistema, i 31 file oltre il limite sono quelli fermati dal limite per documento della pipeline. La riproducibilità è misurata lo stesso giorno: un campo data che LibreOffice aggiorna alla data di oggi non si vedrebbe, e per escluderlo va rifatta in un altro giorno (`python -m siia43.eval.riproducibilita corpora prova-100k/principale`).
+
+**Lo stesso corpus con un tool solo** (regole in `siia43/eval/routing_solo_*.yaml`, stessi worker, nessuna riserva):
+
+| Tipo | File | Pipeline | Docling da solo | MarkItDown da solo |
+| --- | --- | --- | --- | --- |
+| doc | 29.181 | 28.053 | 0 | 7 |
+| xlsx | 20.983 | 20.981 | 20.822 | 20.808 |
+| ppt | 19.566 | 19.396 | 0 | 0 |
+| xls | 16.599 | 16.572 | 0 | 16.418 |
+| docx | 5.550 | 5.550 | 5.550 | 5.548 |
+| ods | 5.100 | 5.100 | 4.662 | 0 |
+| pptx | 4.420 | 4.419 | 4.418 | 4.416 |
+| rtf | 361 | 361 | 0 | 359 |
+| xlsb | 10 | 10 | 0 | 0 |
+| **Totale** | **105.348** | **100.442 (95,3%)** | **35.452 (33,7%)** | **47.556 (45,1%)** |
+| Tempo | | 70 min | 75 min | 76 min |
+
+Da soli, Docling non legge .doc, .ppt, .xls, .rtf e .xlsb, e MarkItDown non legge .doc, .ppt, .ods e .xlsb; tutti e due impiegano più tempo della pipeline convertendo due o tre volte meno file, perché i fogli grandi li fanno più lentamente del convertitore dei fogli e i file che non leggono si riprovano prima della quarantena. Il router con LibreOffice è quello che porta dal 34-45% al 95%.
+
+## 8. Cosa manca
 
 - **La metà "messa a punto"** ha i suoi 30 riferimenti, scritti dagli agenti con la guida aggiornata il 17 dicembre (dubbi in `dubbi-agente.md`, lotti 8–14) e non controllati da Michele: servono solo a mettere a punto gli adattatori. Restano da fare lì le cornici a una colonna delle diapositive e la perdita di testo degli .odp.
 - **.odt e .odp veri.** Nei corpora scaricati non ce ne sono: NapierOne ha solo .ods, la cartella 000 di GovDocs1 nessuno. Gli .odt della sezione 2 sono fatti con LibreOffice.
@@ -218,6 +259,10 @@ python -m siia43.eval.documents.bench riferimento-documenti --half misura --pipe
 python -m siia43.eval.documents.review prepara riferimento-documenti    # sceglie i 15 file da controllare
 python -m siia43.eval.documents.review accordo riferimento-documenti    # quanto le correzioni hanno cambiato
 python -m siia43.eval.documents.review serve riferimento-documenti --host INDIRIZZO --port 8765   # la pagina per il controllo
+python -I siia43/eval/scarica_corpora.py corpora                                                # sezione 7: il corpus
+python -m siia43.eval.prova_grande corpora prova-100k/principale --workers 64                     # con le interruzioni
+python -m siia43.eval.riproducibilita corpora prova-100k/principale --n 2000
+python -m siia43.eval.prova_grande corpora prova-100k/solo-docling --routing siia43/eval/routing_solo_docling.yaml --senza-interruzioni
 ```
 
 I corpora sono in `/mnt/dati/semantics/corpora` (vedi `LEGGIMI.md` lì dentro). Le copie di lavoro vanno su un disco locale: di norma `/tmp`.

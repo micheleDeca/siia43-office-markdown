@@ -1,0 +1,14 @@
+# Confronto della prova su larga scala: docling da solo per ogni tipo, senza riserve né LibreOffice.
+converters:
+  docling:
+    class: siia43.converters.documents.docling_adapter:DoclingConverter
+    options: {tables: flat}          # flat = celle unite appiattite, html = tabelle HTML
+
+defaults:
+  timeout_s: 60
+  memory_mb: 4096
+  min_text_ratio: 0.0      # nessuna riserva: si tiene quello che esce
+
+rules:
+  - kind: [docx, odt, doc, rtf, pptx, odp, ppt, xlsx, xls, ods, xlsb, html]
+    use: [docling]
