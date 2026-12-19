@@ -217,10 +217,10 @@ Michele ha controllato 15 dei 30 riferimenti, 5 per fascia di dimensione (`revis
 | Un LibreOffice ucciso al 70% | la pipeline continua; il file passa al tentativo dopo |
 | Seconda passata | 18 s, non rifà niente |
 | Controlli finali | ogni file "fatto" ha il suo Markdown (100.442 su disco), nessun file scritto a metà |
-| Riproducibilità | 2.000 file a caso riconvertiti: 2.000 uguali byte per byte |
+| Riproducibilità | 2.000 file a caso riconvertiti: 2.000 uguali lo stesso giorno, 1.994 il giorno dopo |
 | Uscita | 14 GB di Markdown |
 
-La velocità è un terzo di quella della sezione 5 (92 al secondo) perché lì il campione era di documenti, qui metà dei file passa da LibreOffice (47.817 conversioni). La memoria del gruppo arriva al tetto di 100 GB, ma è quasi tutta cache dei file letti: nessun worker è stato ucciso dal sistema, i 31 file oltre il limite sono quelli fermati dal limite per documento della pipeline. La riproducibilità è misurata lo stesso giorno: un campo data che LibreOffice aggiorna alla data di oggi non si vedrebbe, e per escluderlo va rifatta in un altro giorno (`python -m siia43.eval.riproducibilita corpora prova-100k/principale`).
+La velocità è un terzo di quella della sezione 5 (92 al secondo) perché lì il campione era di documenti, qui metà dei file passa da LibreOffice (47.817 conversioni). La memoria del gruppo arriva al tetto di 100 GB, ma è quasi tutta cache dei file letti: nessun worker è stato ucciso dal sistema, i 31 file oltre il limite sono quelli fermati dal limite per documento della pipeline. La riproducibilità è misurata due volte sugli stessi 2.000 file: il 18 dicembre sono tutti uguali, il 19 ne cambiano 6 (3 .doc e 3 .ppt passati da LibreOffice). In tutti e 6 cambia solo una data: "Last updated on Friday, December 18, 2026" diventa "Saturday, December 19, 2026", la data a piè di diapositiva "12/18/26" diventa "12/19/26". Sono campi data automatici, che LibreOffice ricalcola all'apertura come Word e PowerPoint: il Markdown mostra la data della conversione invece di quella salvata nel file. Riguarda lo 0,3% dei file; per evitarlo bisognerebbe leggere il valore salvato del campo prima che LibreOffice lo aggiorni. I due esiti sono in `prova-100k/principale/riprova-18dic` e `riprova-19dic`.
 
 **Lo stesso corpus con un tool solo** (regole in `siia43/eval/routing_solo_*.yaml`, stessi worker, nessuna riserva):
 
