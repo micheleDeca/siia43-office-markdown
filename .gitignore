@@ -47,3 +47,12 @@ uscita-integrazione/
 *.xlsb
 *.ods
 prova-100k/
+report/figures/.venv/
+report/*.aux
+report/*.log
+report/*.fls
+report/*.fdb_latexmk
+report/*.toc
+report/*.out
+report/*.synctex.gz
+__pycache__/

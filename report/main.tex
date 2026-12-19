@@ -1,0 +1,27 @@
+\documentclass[11pt,a4paper]{report}
+\usepackage[a4paper,margin=2.5cm]{geometry}   % \textwidth = 455 pt, la larghezza delle figure
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[provide=*,italian]{babel}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{booktabs,longtable,array,calc}
+\newcounter{none}                             % tabelle di Pandoc senza didascalia
+\usepackage[font=small,labelfont=bf]{caption}
+\usepackage[hidelinks]{hyperref}
+\DeclareUnicodeCharacter{2192}{\ensuremath{\rightarrow}}
+\DeclareUnicodeCharacter{2265}{\ensuremath{\geq}}
+\DeclareUnicodeCharacter{2264}{\ensuremath{\leq}}
+\providecommand{\tightlist}{\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}}
+\newcommand{\figref}[1]{Figura~\ref{#1}}
+
+\title{SIIA-43: pipeline di conversione Office $\rightarrow$ Markdown}
+\author{Antonio Bottalico \and Michele De Carolis}
+\date{Dicembre 2026}
+
+\begin{document}
+\maketitle
+\tableofcontents
+\input{capitolo-documenti}
+\end{document}
