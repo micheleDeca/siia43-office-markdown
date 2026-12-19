@@ -66,11 +66,16 @@ class Office:
             raise OfficeError("LibreOffice non trovato: serve soffice nel PATH")
         self._uno = _import_uno()
         self._pipe = f"siia43-{os.getpid()}-{time.monotonic_ns()}"
+        # I file temporanei di LibreOffice (lu…tmp) stanno dentro il profilo, che si cancella con il worker:
+        # in /tmp restavano a ogni LibreOffice ucciso, e il 18-12 ne erano rimasti 62 GB sul disco di sistema.
+        self.temp_dir = profile_dir / "tmp"
+        self.temp_dir.mkdir(parents=True, exist_ok=True)
+        env = {**os.environ, "TMPDIR": str(self.temp_dir.resolve()), "TMP": str(self.temp_dir.resolve())}
         self._process = subprocess.Popen([
             program, f"-env:UserInstallation={profile_dir.resolve().as_uri()}",
             "--headless", "--invisible", "--norestore", "--nologo", "--nodefault", "--nolockcheck", "--nofirststartwizard",
             f"--accept=pipe,name={self._pipe};urp;StarOffice.ComponentContext",
-        ], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        ], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env)
         self._desktop = self._connect()
         self.version = self._read_version()
 

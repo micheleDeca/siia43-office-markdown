@@ -149,6 +149,16 @@ def test_pdf_export_for_annotation(office, tmp_path):
 
 
 @needs_office
+def test_temp_files_stay_in_profile(office):
+    """LibreOffice scrive i suoi temporanei nel profilo, non in /tmp: un LibreOffice ucciso non lascia niente sul disco di sistema."""
+    ours = list(office.temp_dir.glob("lu*.tmp"))     # il pid nel nome è quello di soffice.bin, non dello script
+    assert ours
+    for d in ours:
+        pid = d.name[2:].split("o")[0]
+        assert not list(Path("/tmp").glob(f"lu{pid}*.tmp"))
+
+
+@needs_office
 def test_file_name_fields_show_no_path(office, tmp_path):
     """LibreOffice ricalcola il campo all'apertura: il percorso sarebbe quello della copia di lavoro."""
     import zipfile
