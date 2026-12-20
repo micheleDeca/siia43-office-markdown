@@ -24,7 +24,7 @@ Come leggerla:
 - **Il nostro 1.000 è un tetto, non una misura.** Generatore e convertitore seguono le stesse regole e li abbiamo scritti noi; questo insieme (seme 1) non è servito a mettere a punto le regole, ma i casi che contiene sono quelli che le regole prevedono. La misura vera è sui 60 fogli reali con riferimento (sezione 3).
 - MarkItDown e Docling tengono quasi tutti i valori (0,92–0,94) ma pochissimi al posto giusto (0,16 e 0,45–0,56): mettono tutto il foglio in una tabella, prendono la prima riga come intestazione ("Unnamed: 0" quando è vuota), perdono le intestazioni composte. È proprio la propagazione delle intestazioni che il catalogo chiede.
 - Docling perde i nomi dei fogli (Fogli = 0).
-- Pandoc 3.9 non apre nessun .xlsx scritto da openpyxl: non segue i percorsi assoluti nel pacchetto (`xl//xl/worksheets/sheet1.xml`). Nessun tool tranne il nostro legge gli .ods; MarkItDown legge gli .xls, Docling e Pandoc no.
+- Pandoc 3.9 non apre nessun .xlsx scritto da openpyxl: non segue i percorsi assoluti nel pacchetto (`xl//xl/worksheets/sheet1.xml`). MarkItDown legge gli .xls, Docling e Pandoc no. Gli .ods qui li abbiamo dati solo al nostro: MarkItDown non li legge, Docling sì (nella prova su oltre 100.000 file di Michele, da solo, ne converte 4.662 su 5.100).
 - Sulle tabelle grandi il nostro è 30–50 volte più veloce di MarkItDown (0,05 s contro 2–3 s per un .xls da 20.000 righe).
 
 ## 2. Robustezza e velocità su fogli reali
