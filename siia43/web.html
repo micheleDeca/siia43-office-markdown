@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SIIA-43 · prova della pipeline</title>
+<style>
+:root {
+  --navy: #163a59; --blue: #5a8fb5; --pale: #e8eff5; --line: #d5dde5; --text: #1f2a33; --muted: #5d6b78;
+  --bg: #f6f8fa; --ok: #2f7d4f; --bad: #a33b3b; --warn: #9a6a12; --wait: #c9d6e2;
+}
+* { box-sizing: border-box; }
+body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--text); background: var(--bg); }
+header { background: var(--navy); color: white; padding: 10px 20px; display: flex; align-items: baseline; gap: 14px; }
+header h1 { font-size: 17px; margin: 0; font-weight: 600; }
+header span { opacity: .75; font-size: 13px; }
+.layout { display: grid; grid-template-columns: 270px 1fr; min-height: calc(100vh - 44px); }
+aside { border-right: 1px solid var(--line); background: white; padding: 14px; }
+main { padding: 18px 22px; min-width: 0; }
+button { font: inherit; border: 1px solid var(--line); background: white; color: var(--text); border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--blue); }
+button:disabled { opacity: .45; cursor: default; }
+button.primary { background: var(--navy); border-color: var(--navy); color: white; }
+button.danger { color: var(--bad); }
+input, select { font: inherit; border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; background: white; }
+input[type=number] { width: 72px; }
+.prove { list-style: none; padding: 0; margin: 12px 0 0; }
+.prove li { padding: 8px 10px; border-radius: 6px; cursor: pointer; margin-bottom: 2px; }
+.prove li:hover { background: var(--pale); }
+.prove li.sel { background: var(--pale); box-shadow: inset 3px 0 0 var(--navy); }
+.prove .nome { font-weight: 600; }
+.prove .sotto { color: var(--muted); font-size: 12px; }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); margin-right: 6px; animation: pulse 1.2s infinite; }
+@keyframes pulse { 50% { opacity: .3; } }
+.card { background: white; border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; margin-bottom: 16px; }
+.card h2 { font-size: 15px; margin: 0 0 10px; }
+.row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.muted { color: var(--muted); }
+.small { font-size: 12px; }
+.paths { font-family: ui-monospace, monospace; font-size: 12px; color: var(--muted); }
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 12px; }
+.tabs button { border: none; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 6px 10px; }
+.tabs button.on { border-bottom-color: var(--navy); color: var(--navy); font-weight: 600; }
+.drop { border: 2px dashed var(--line); border-radius: 8px; padding: 26px; text-align: center; color: var(--muted); }
+.drop.over { border-color: var(--blue); background: var(--pale); }
+.chips { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0; }
+.chip { border: 1px solid var(--line); border-radius: 16px; padding: 3px 11px; cursor: pointer; font-size: 13px; background: white; }
+.chip b { font-variant-numeric: tabular-nums; }
+.chip.on { border-color: var(--navy); background: var(--pale); }
+.bar { height: 8px; border-radius: 4px; background: var(--pale); overflow: hidden; display: flex; }
+.bar div { height: 100%; }
+pre.cli { background: #0f2233; color: #d8e3ec; border-radius: 6px; padding: 10px 12px; font-size: 12px; max-height: 190px; overflow: auto; margin: 10px 0 0; white-space: pre-wrap; }
+table.list { width: 100%; border-collapse: collapse; font-size: 13px; }
+table.list th { text-align: left; color: var(--muted); font-weight: 500; border-bottom: 1px solid var(--line); padding: 5px 8px; position: sticky; top: 0; background: white; }
+table.list td { border-bottom: 1px solid #eef2f5; padding: 5px 8px; vertical-align: top; }
+table.list td.num, table.list th.num { text-align: right; font-variant-numeric: tabular-nums; }
+table.list tr.file { cursor: pointer; }
+table.list tr.file:hover td { background: #f4f8fb; }
+table.list tr.sel td { background: var(--pale); }
+.scroll { max-height: 380px; overflow: auto; }
+.path { word-break: break-all; }
+.st { font-size: 12px; padding: 1px 7px; border-radius: 10px; white-space: nowrap; }
+.st-done { background: #e3f1e8; color: var(--ok); }
+.st-quarantined, .st-failed { background: #f6e4e4; color: var(--bad); }
+.st-todo, .st-in_progress { background: #f6eedd; color: var(--warn); }
+.st-duplicate, .st-skipped, .st-missing { background: #eceff2; color: var(--muted); }
+.meta { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px 16px; margin: 8px 0 12px; }
+.meta div span { display: block; color: var(--muted); font-size: 12px; }
+.err { background: #fbf0f0; border-left: 3px solid var(--bad); padding: 8px 10px; font-size: 13px; white-space: pre-wrap; word-break: break-word; }
+.md { max-height: 620px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; padding: 4px 16px; }
+.md table { border-collapse: collapse; margin: 10px 0; font-size: 13px; }
+.md th, .md td { border: 1px solid var(--line); padding: 3px 8px; }
+.md th { background: var(--pale); }
+.md td { text-align: left; }
+pre.raw { max-height: 620px; overflow: auto; background: #fafbfc; border: 1px solid var(--line); border-radius: 6px; padding: 10px; font-size: 12px; white-space: pre-wrap; word-break: break-word; }
+table.grid { border-collapse: collapse; font-size: 12px; }
+table.grid th { background: #eef2f5; color: var(--muted); font-weight: 500; padding: 2px 6px; border: 1px solid var(--line); }
+table.grid td { border: 1px solid #e3e8ed; padding: 2px 6px; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+table.grid td.n { text-align: right; }
+table.grid td.m { background: #fff7e0; }
+.msg { position: fixed; right: 18px; bottom: 18px; background: var(--navy); color: white; padding: 10px 14px; border-radius: 8px; max-width: 440px; display: none; }
+.msg.bad { background: var(--bad); }
+.empty { color: var(--muted); padding: 40px; text-align: center; }
+.help { color: var(--muted); font-size: 13px; margin: 6px 0 0; }
+</style>
+</head>
+<body>
+<header><h1>SIIA-43 · prova della pipeline</h1><span>da documenti d'ufficio a Markdown</span></header>
+<div class="layout">
+  <aside>
+    <button class="primary" id="nuova" style="width:100%">Nuova prova</button>
+    <ul class="prove" id="prove"></ul>
+  </aside>
+  <main id="main"><div class="empty">Crea una prova, o sceglila a sinistra.</div></main>
+</div>
+<div class="msg" id="msg"></div>
+
+<template id="t-nuova">
+  <div class="card">
+    <h2>Nuova prova</h2>
+    <div class="row" style="margin-bottom:12px"><label>Nome <input id="n-nome" placeholder="per esempio: fogli di prova" size="36"></label></div>
+    <div class="tabs"><button class="on" data-t="carica">Carica dei file</button><button data-t="disco">Una cartella sul disco</button></div>
+    <div data-p="carica">
+      <div class="drop" id="drop">Trascina qui file o cartelle<br><br>
+        <label><button type="button" id="b-file">Scegli file</button><input type="file" id="i-file" multiple hidden></label>
+        <label><button type="button" id="b-dir">Scegli una cartella</button><input type="file" id="i-dir" webkitdirectory hidden></label>
+      </div>
+      <p class="help">I file finiscono nella cartella della prova e li apre solo la pipeline, con le macro disattivate. Tipi d'ufficio: .docx .doc .odt .rtf .pptx .ppt .odp .xlsx .xls .ods .xlsb; gli altri vengono registrati come saltati.</p>
+      <p id="n-scelti" class="muted small"></p>
+    </div>
+    <div data-p="disco" hidden>
+      <div class="row"><label>Ingresso <input id="n-in" size="48" placeholder="/percorso/della/cartella"></label></div>
+      <div class="row" style="margin-top:8px"><label>Uscita <input id="n-out" size="48" placeholder="vuoto: nella cartella della prova"></label></div>
+      <p class="help">La pipeline legge la cartella di ingresso e non la modifica. Con la stessa uscita di una prova precedente, riparte dal suo registro.</p>
+    </div>
+    <div class="row" style="margin-top:14px"><button class="primary" id="n-crea">Crea la prova</button><span id="n-stato" class="muted"></span></div>
+  </div>
+</template>
+
+<template id="t-prova">
+  <div class="card">
+    <div class="row" style="justify-content:space-between">
+      <h2 id="p-nome" style="margin:0"></h2>
+      <div class="row"><span id="p-corso" class="muted"></span><button class="danger" id="p-elimina" title="Toglie la prova dall'elenco">Elimina</button></div>
+    </div>
+    <div class="paths" id="p-percorsi"></div>
+    <div class="row" style="margin-top:12px">
+      <label>Worker <input type="number" id="p-worker" min="1" value="4"></label>
+      <label title="Converte al massimo tanti file e si ferma">Al massimo <input type="number" id="p-limite" min="1" placeholder="tutti"> file</label>
+      <button class="primary" id="p-avvia">Avvia</button>
+      <button id="p-ferma" title="Come Ctrl-C: finisce i file in corso e chiude in ordine. La seconda volta interrompe subito.">Ferma (Ctrl-C)</button>
+      <button class="danger" id="p-uccidi" title="Come kill -9 o la macchina che si spegne: alla ripresa il registro rimette in coda i file in lavorazione.">Interrompi di colpo (kill -9)</button>
+      <span id="p-aggiungi" hidden><label><button type="button" id="p-b-file">Aggiungi file</button><input type="file" id="p-i-file" multiple hidden></label></span>
+    </div>
+    <div class="chips" id="p-chips"></div>
+    <div class="bar" id="p-bar"></div>
+    <pre class="cli" id="p-cli"></pre>
+  </div>
+  <div class="card">
+    <div class="tabs"><button class="on" data-t="file">File</button><button data-t="tipi">Per tipo</button><button data-t="resoconto">Resoconto</button></div>
+    <div data-p="file">
+      <div class="row" style="margin-bottom:8px"><input id="p-cerca" placeholder="cerca nel percorso" size="34"><span id="p-totale" class="muted small"></span></div>
+      <div class="scroll"><table class="list"><thead><tr><th>File</th><th>Tipo</th><th>Stato</th><th>Convertitore</th><th class="num">s</th><th class="num">MB</th></tr></thead><tbody id="p-file"></tbody></table></div>
+    </div>
+    <div data-p="tipi" hidden><table class="list" id="p-tipi"></table></div>
+    <div data-p="resoconto" hidden>
+      <div class="row"><button id="p-rifai">Rifai il resoconto dal registro</button><span class="muted small">Si scrive da solo alla fine di ogni conversione.</span></div>
+      <div class="md" id="p-resoconto" style="margin-top:10px"></div>
+    </div>
+  </div>
+  <div class="card" id="d" hidden>
+    <div class="row" style="justify-content:space-between"><h2 id="d-path" class="path" style="margin:0"></h2><a id="d-scarica" download>Scarica il Markdown</a></div>
+    <div class="meta" id="d-meta"></div>
+    <div id="d-err"></div>
+    <details id="d-tentativi-box"><summary>Tentativi dal log</summary><div class="scroll"><table class="list" id="d-tentativi"></table></div></details>
+    <div class="tabs" style="margin-top:12px"><button class="on" data-t="reso">Markdown reso</button><button data-t="testo">Markdown come testo</button><button data-t="celle" id="d-tab-celle">Celle originali</button></div>
+    <div data-p="reso"><div class="md" id="d-reso"></div></div>
+    <div data-p="testo" hidden><pre class="raw" id="d-testo"></pre></div>
+    <div data-p="celle" hidden><div id="d-celle"></div></div>
+  </div>
+</template>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const STATI = {done: "convertiti", todo: "da fare", in_progress: "in lavorazione", failed: "da rifare",
+               quarantined: "in quarantena", duplicate: "doppioni", skipped: "non d'ufficio", missing: "spariti"};
+const COLORI = {done: "#2f7d4f", duplicate: "#7fae8f", quarantined: "#a33b3b", failed: "#d08a8a", in_progress: "#c99a3b", skipped: "#c9d6e2", missing: "#c9d6e2"};
+let corrente = null, filtro = "", fileSel = null, timer = null, ultimo = null;
+
+function el(tag, attrs = {}, ...figli) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") e.className = v; else if (k === "text") e.textContent = v; else if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v);
+  }
+  for (const f of figli) e.append(f);
+  return e;
+}
+function avviso(testo, male = false) {
+  const m = $("msg"); m.textContent = testo; m.className = "msg" + (male ? " bad" : ""); m.style.display = "block";
+  clearTimeout(m._t); m._t = setTimeout(() => m.style.display = "none", male ? 7000 : 3000);
+}
+async function api(metodo, url, corpo, grezzo = false) {
+  const opz = {method: metodo, headers: {"X-Siia43": "1"}};
+  if (corpo !== undefined) { opz.body = grezzo ? corpo : JSON.stringify(corpo); if (!grezzo) opz.headers["Content-Type"] = "application/json"; }
+  const r = await fetch(url, opz);
+  const dati = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(dati.errore || r.statusText);
+  return dati;
+}
+function tabs(radice) {
+  radice.querySelectorAll(".tabs").forEach(t => t.querySelectorAll("button").forEach(b => b.addEventListener("click", () => {
+    t.querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b));
+    const box = t.parentElement;
+    box.querySelectorAll(":scope > [data-p]").forEach(p => p.hidden = p.dataset.p !== b.dataset.t);
+    b.dispatchEvent(new CustomEvent("scelta", {bubbles: true, detail: b.dataset.t}));
+  })));
+}
+const num = (v, d = 2) => v == null ? "" : Number(v).toLocaleString("it-IT", {maximumFractionDigits: d});
+const quando = (t) => t ? new Date(t * 1000).toLocaleString("it-IT", {dateStyle: "short", timeStyle: "medium"}) : "";
+
+async function elenco() {
+  const prove = await api("GET", "/api/prove");
+  const ul = $("prove"); ul.replaceChildren();
+  for (const p of prove) {
+    const c = p.conteggi || {};
+    const sotto = Object.keys(c).length ? `${c.done || 0} convertiti, ${c.quarantined || 0} in quarantena` : "non ancora partita";
+    ul.append(el("li", {class: p.id === corrente ? "sel" : "", onclick: () => apri(p.id)},
+      el("div", {class: "nome"}, p.in_corso ? el("span", {class: "dot"}) : "", p.nome),
+      el("div", {class: "sotto", text: `${p.id} · ${sotto}`})));
+  }
+}
+
+function caricamento(input, drop, onFiles) {
+  const prendi = (lista) => onFiles(Array.from(lista).filter(f => f.size >= 0));
+  input.addEventListener("change", () => prendi(input.files));
+  if (!drop) return;
+  drop.addEventListener("dragover", e => { e.preventDefault(); drop.classList.add("over"); });
+  drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+  drop.addEventListener("drop", async e => {
+    e.preventDefault(); drop.classList.remove("over");
+    const voci = Array.from(e.dataTransfer.items).map(i => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
+    const trovati = [];
+    async function visita(voce, base) {
+      if (voce.isFile) { const f = await new Promise((ok, ko) => voce.file(ok, ko)); trovati.push({file: f, percorso: base + f.name}); }
+      else if (voce.isDirectory) {
+        const lettore = voce.createReader();
+        let parte;
+        do { parte = await new Promise((ok, ko) => lettore.readEntries(ok, ko)); for (const v of parte) await visita(v, base + voce.name + "/"); } while (parte.length);
+      }
+    }
+    for (const v of voci) await visita(v, "");
+    onFiles(trovati);
+  });
+}
+async function carica(id, scelti, stato) {
+  let n = 0;
+  for (const s of scelti) {
+    const file = s.file || s, percorso = s.percorso || file.webkitRelativePath || file.name;
+    stato.textContent = `carico ${++n} di ${scelti.length}: ${percorso}`;
+    await api("PUT", `/api/prove/${id}/carica?percorso=${encodeURIComponent(percorso)}`, file, true);
+  }
+  stato.textContent = `${scelti.length} file caricati`;
+}
+
+function nuova() {
+  corrente = null; fileSel = null; clearTimeout(timer); elenco();
+  const v = $("t-nuova").content.cloneNode(true);
+  $("main").replaceChildren(v); tabs($("main"));
+  let scelti = [], modo = "carica";
+  $("main").querySelector(".card").addEventListener("scelta", e => modo = e.detail);
+  const mostra = (lista) => { scelti = scelti.concat(lista); $("n-scelti").textContent = `${scelti.length} file scelti`; };
+  $("b-file").onclick = () => $("i-file").click();
+  $("b-dir").onclick = () => $("i-dir").click();
+  caricamento($("i-file"), $("drop"), mostra);
+  caricamento($("i-dir"), null, mostra);
+  $("n-crea").onclick = async () => {
+    const b = $("n-crea"); b.disabled = true;
+    try {
+      const corpo = {nome: $("n-nome").value};
+      if (modo === "disco") { corpo.ingresso = $("n-in").value.trim(); corpo.uscita = $("n-out").value.trim(); if (!corpo.ingresso) throw new Error("indica la cartella di ingresso"); }
+      else if (!scelti.length) throw new Error("scegli almeno un file");
+      const p = await api("POST", "/api/prove", corpo);
+      if (modo === "carica") await carica(p.id, scelti, $("n-stato"));
+      await apri(p.id);
+    } catch (e) { avviso(e.message, true); b.disabled = false; }
+  };
+}
+
+async function apri(id) {
+  corrente = id; fileSel = null; filtro = ""; ultimo = null; clearTimeout(timer);
+  const v = $("t-prova").content.cloneNode(true);
+  $("main").replaceChildren(v); tabs($("main"));
+  $("p-avvia").onclick = async () => {
+    try { await api("POST", `/api/prove/${id}/avvia`, {worker: $("p-worker").value, limite: $("p-limite").value}); avviso("conversione avviata"); aggiorna(); }
+    catch (e) { avviso(e.message, true); }
+  };
+  $("p-ferma").onclick = () => api("POST", `/api/prove/${id}/ferma`).then(() => avviso("arresto ordinato chiesto")).catch(e => avviso(e.message, true));
+  $("p-uccidi").onclick = () => api("POST", `/api/prove/${id}/uccidi`).then(() => avviso("kill -9 inviato: premi Avvia per vedere la ripresa")).catch(e => avviso(e.message, true));
+  $("p-elimina").onclick = async () => {
+    const info = ultimo || {};
+    const cosa = info.caricati ? "La prova e i file caricati vengono cancellati." : "Le cartelle sul disco restano; si toglie solo la prova dall'elenco.";
+    if (!confirm(`Eliminare la prova «${info.nome || id}»? ${cosa}`)) return;
+    try { await api("DELETE", `/api/prove/${id}`); nuova(); } catch (e) { avviso(e.message, true); }
+  };
+  $("p-b-file").onclick = () => $("p-i-file").click();
+  caricamento($("p-i-file"), null, async (lista) => {
+    try { await carica(id, lista, $("p-corso")); aggiorna(); } catch (e) { avviso(e.message, true); }
+  });
+  let attesa;
+  $("p-cerca").addEventListener("input", () => { clearTimeout(attesa); attesa = setTimeout(righe, 250); });
+  $("p-rifai").onclick = () => resoconto(true);
+  $("main").querySelectorAll(".card").forEach(c => c.addEventListener("scelta", e => { if (e.detail === "resoconto") resoconto(false); if (e.detail === "celle") celle(); }));
+  await elenco();
+  await aggiorna();
+}
+
+async function aggiorna() {
+  if (!corrente) return;
+  const id = corrente;
+  clearTimeout(timer);
+  let s;
+  try { s = await api("GET", `/api/prove/${id}`); } catch (e) { avviso(e.message, true); return; }
+  if (id !== corrente) return;
+  const prima = ultimo; ultimo = s;
+  $("p-nome").textContent = s.nome;
+  $("p-percorsi").textContent = `ingresso ${s.ingresso}\nuscita   ${s.uscita}`;
+  $("p-percorsi").style.whiteSpace = "pre";
+  $("p-corso").replaceChildren(s.in_corso ? el("span", {}, el("span", {class: "dot"}), "conversione in corso") :
+    (s.caricati ? `${s.file_caricati} file caricati` : ""));
+  $("p-avvia").disabled = s.in_corso; $("p-ferma").disabled = !s.in_corso; $("p-uccidi").disabled = !s.in_corso;
+  $("p-avvia").textContent = s.esecuzioni.length ? "Riprendi o rifai" : "Avvia";
+  $("p-avvia").title = s.esecuzioni.length ? "Rilancia la stessa conversione: i file già convertiti non si rifanno, quelli cambiati sì" : "";
+  $("p-aggiungi").hidden = !s.caricati || s.in_corso;
+  const c = s.conteggi, chips = $("p-chips"); chips.replaceChildren();
+  const tutti = Object.values(c).reduce((a, b) => a + b, 0);
+  chips.append(el("span", {class: "chip" + (filtro === "" ? " on" : ""), onclick: () => { filtro = ""; aggiorna(); righe(); }}, "tutti ", el("b", {text: tutti})));
+  for (const [k, n] of Object.entries(c)) if (n) chips.append(el("span", {class: "chip" + (filtro === k ? " on" : ""), onclick: () => { filtro = k; aggiorna(); righe(); }}, STATI[k] + " ", el("b", {text: n})));
+  const bar = $("p-bar"); bar.replaceChildren();
+  for (const k of ["done", "duplicate", "quarantined", "failed", "in_progress", "skipped", "missing"])
+    if (c[k] && tutti) bar.append(el("div", {style: `width:${100 * c[k] / tutti}%;background:${COLORI[k]}`, title: `${STATI[k]}: ${c[k]}`}));
+  const cli = $("p-cli"), giu = cli.scrollTop + cli.clientHeight >= cli.scrollHeight - 4;
+  cli.textContent = s.righe.join("\n").trim() || "La riga di comando scriverà qui. Premi Avvia.";
+  if (giu) cli.scrollTop = cli.scrollHeight;
+  const tipi = $("p-tipi"); tipi.replaceChildren(el("tr", {}, el("th", {text: "Tipo"}), ...Object.keys(STATI).filter(k => k !== "skipped").map(k => el("th", {text: STATI[k]}))));
+  for (const [t, v] of Object.entries(s.tipi)) tipi.append(el("tr", {}, el("td", {text: t}), ...Object.keys(STATI).filter(k => k !== "skipped").map(k => el("td", {class: "num", text: v[k] || ""}))));
+  const cambiato = !prima || JSON.stringify(prima.conteggi) !== JSON.stringify(s.conteggi) || prima.in_corso !== s.in_corso;
+  if (cambiato) { righe(); if (prima && prima.in_corso !== s.in_corso) elenco(); }
+  if (cambiato && fileSel && prima && prima.in_corso) dettaglio(fileSel, true);
+  timer = setTimeout(aggiorna, s.in_corso ? 1000 : 5000);
+}
+
+async function righe() {
+  if (!corrente) return;
+  const q = new URLSearchParams({stato: filtro, cerca: $("p-cerca") ? $("p-cerca").value : ""});
+  const r = await api("GET", `/api/prove/${corrente}/file?${q}`).catch(e => (avviso(e.message, true), null));
+  if (!r || !$("p-file")) return;
+  $("p-totale").textContent = r.totale > r.file.length ? `primi ${r.file.length} di ${r.totale}` : `${r.totale} file`;
+  const tb = $("p-file"); tb.replaceChildren();
+  for (const f of r.file) {
+    tb.append(el("tr", {class: "file" + (f.id === fileSel ? " sel" : ""), onclick: (e) => { fileSel = f.id; tb.querySelectorAll("tr").forEach(t => t.classList.remove("sel")); e.currentTarget.classList.add("sel"); dettaglio(f.id); }},
+      el("td", {class: "path", text: f.path}), el("td", {text: f.kind || ""}),
+      el("td", {}, el("span", {class: "st st-" + f.status, text: STATI[f.status] || f.status})),
+      el("td", {text: f.tool || ""}), el("td", {class: "num", text: num(f.seconds)}), el("td", {class: "num", text: f.peak_mb ?? ""})));
+  }
+}
+
+async function dettaglio(fid, piano = false) {
+  let d;
+  try { d = await api("GET", `/api/prove/${corrente}/file/${fid}`); } catch (e) { avviso(e.message, true); return; }
+  const box = $("d"); box.hidden = false;
+  $("d-path").textContent = d.path;
+  const meta = [["tipo", d.kind], ["stato", STATI[d.status] || d.status], ["convertitore", d.tool], ["secondi", num(d.seconds, 3)],
+                ["memoria di picco", d.peak_mb != null ? d.peak_mb + " MB" : ""], ["dimensione", num(d.size / 1024, 1) + " kB"],
+                ["tentativi", d.attempt], ["interruzioni", d.interrupts]];
+  if (d.originale_di) meta.push(["stesso contenuto di", d.originale_di]);
+  $("d-meta").replaceChildren(...meta.map(([k, v]) => el("div", {}, el("span", {text: k}), String(v ?? ""))));
+  $("d-err").replaceChildren(d.error ? el("div", {class: "err", text: `${d.error_class || ""}: ${d.error}`}) : "");
+  const t = $("d-tentativi");
+  t.replaceChildren(el("tr", {}, ...["evento", "convertitore", "tipo", "esito", "s", "MB", "testo tenuto", "errore o avvisi"].map(x => el("th", {text: x}))));
+  for (const a of d.tentativi) t.append(el("tr", {}, el("td", {text: a.event === "attempt" ? "tentativo" : "esito"}), el("td", {text: (a.tool || "") + (a.to_kind ? " → " + a.to_kind : "")}),
+    el("td", {text: a.kind || ""}), el("td", {text: a.status || ""}), el("td", {class: "num", text: num(a.seconds, 3)}), el("td", {class: "num", text: a.peak_mb ?? ""}),
+    el("td", {class: "num", text: a.ratio != null ? num(a.ratio * 100, 1) + "%" : ""}),
+    el("td", {text: [a.error_class, a.error].filter(Boolean).join(": ") || (a.warnings || []).join("; ")})));
+  $("d-tentativi-box").hidden = !d.tentativi.length;
+  $("d-scarica").hidden = d.markdown == null;
+  $("d-scarica").href = `/api/prove/${corrente}/file/${fid}/md`;
+  const reso = $("d-reso");
+  if (d.html != null) reso.innerHTML = d.html + (d.tagliato ? "<p><em>Mostrati i primi 2 MB: il resto è nel file.</em></p>" : "");
+  else reso.replaceChildren(el("p", {class: "muted", text: d.status === "skipped" ? "Non è un documento d'ufficio: la pipeline lo registra e non lo apre." : "Nessun Markdown per questo file."}));
+  $("d-testo").textContent = d.markdown ?? "";
+  $("d-tab-celle").hidden = !d.foglio;
+  $("d-celle").replaceChildren(el("p", {class: "muted", text: "Si leggono quando apri la scheda."}));
+  $("d-celle").dataset.fid = fid;
+  const sch = box.querySelector(".tabs button.on");
+  if (sch && sch.dataset.t === "celle") { if (d.foglio) celle(); else box.querySelector(".tabs button").click(); }
+  if (!piano) box.scrollIntoView({behavior: "smooth", block: "start"});
+}
+
+function colonna(i) { let s = ""; i++; while (i) { const r = (i - 1) % 26; s = String.fromCharCode(65 + r) + s; i = Math.floor((i - 1) / 26); } return s; }
+async function celle() {
+  const box = $("d-celle"), fid = box.dataset.fid;
+  if (!fid) return;
+  box.replaceChildren(el("p", {class: "muted", text: "leggo le celle con calamine…"}));
+  let fogli;
+  try { fogli = await api("GET", `/api/prove/${corrente}/file/${fid}/celle`); } catch (e) { box.replaceChildren(el("div", {class: "err", text: e.message})); return; }
+  box.replaceChildren(el("p", {class: "help", text: "Valori salvati nel file, come li legge il convertitore: prime 200 righe e 40 colonne di ogni foglio. In giallo le celle unite."}));
+  for (const f of fogli) {
+    const unite = new Set();
+    for (const [[r0, c0], [r1, c1]] of f.unite) for (let r = r0; r <= Math.min(r1, 199); r++) for (let c = c0; c <= Math.min(c1, c0 + 60); c++) unite.add(r + ":" + c);
+    const larg = Math.max(0, ...f.righe.map(r => r.length));
+    const tab = el("table", {class: "grid"});
+    tab.append(el("tr", {}, el("th"), ...Array.from({length: larg}, (_, j) => el("th", {text: colonna(f.prima_colonna + j)}))));
+    f.righe.forEach((riga, i) => tab.append(el("tr", {}, el("th", {text: i + 1}), ...Array.from({length: larg}, (_, j) => {
+      const v = riga[j] ?? "";
+      return el("td", {class: (/^-?[\d.,]+(e[-+]?\d+)?$/i.test(v) ? "n" : "") + (unite.has(i + ":" + (f.prima_colonna + j)) ? " m" : ""), title: v, text: v});
+    }))));
+    box.append(el("h3", {text: `${f.nome}  `}, el("span", {class: "muted small", text: `${f.altezza} righe`})), el("div", {class: "scroll"}, tab));
+  }
+}
+
+async function resoconto(rifai) {
+  try { const r = await api(rifai ? "POST" : "GET", `/api/prove/${corrente}/resoconto`); $("p-resoconto").innerHTML = r.html; if (rifai) avviso("resoconto rifatto"); }
+  catch (e) { $("p-resoconto").replaceChildren(el("p", {class: "muted", text: e.message})); }
+}
+
+$("nuova").onclick = nuova;
+elenco().then(() => { const p = document.querySelector("#prove li"); if (p) p.click(); else nuova(); }).catch(e => avviso(e.message, true));
+</script>
+</body>
+</html>

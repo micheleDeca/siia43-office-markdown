@@ -35,7 +35,7 @@ La figura con il foglio di esempio mostra il risultato su un foglio piccolo: due
 
 ## Registro, log e riga di comando
 
-**La scansione.** Il primo passo di ogni esecuzione è guardare la cartella di ingresso. Il tipo di un file si legge dai primi byte, non dall'estensione: nei corpora veri tanti .xls sono pagine HTML, tanti .doc sono RTF e un .docx con password è in realtà un contenitore OLE. I .xlsb si riconoscono dal contenuto del pacchetto; nelle prime versioni venivano saltati, perché la loro estensione non era tra quelle d'ufficio. Per ogni file si calcola un'impronta sha256, con più thread in parallelo: due file con la stessa impronta si convertono una volta sola, e un file con un'impronta diversa da quella registrata è cambiato e va rifatto. La scansione è incrementale: se percorso, dimensione e data di modifica sono quelli già registrati, il file non si riapre. I file che non sono d'ufficio (PDF, immagini) si registrano come saltati senza aprirli, così il resoconto dice quanti erano.
+**La scansione.** Il primo passo di ogni esecuzione è guardare la cartella di ingresso. Il tipo di un file si legge dai primi byte, non dall'estensione. Nella prova grande, per esempio, 1.100 .docx con password non erano archivi ZIP ma contenitori OLE, 500 .pps erano presentazioni .ppt, e 2.476 file con i primi byte rovinati non erano niente di riconoscibile: ognuno ha preso la sua strada, quarantena compresa, senza far perdere tempo ai convertitori. Lo stesso controllo riconosce un documento RTF o HTML salvato con l'estensione di Word. I .xlsb si riconoscono dal contenuto del pacchetto; nelle prime versioni venivano saltati, perché la loro estensione non era tra quelle d'ufficio. Per ogni file si calcola un'impronta sha256, con più thread in parallelo: due file con la stessa impronta si convertono una volta sola, e un file con un'impronta diversa da quella registrata è cambiato e va rifatto. La scansione è incrementale: se percorso, dimensione e data di modifica sono quelli già registrati, il file non si riapre. I file che non sono d'ufficio (PDF, immagini) si registrano come saltati senza aprirli, così il resoconto dice quanti erano.
 
 **Il registro.** Lo stato di ogni file sta in un database SQLite, che è l'unica memoria tra un'esecuzione e l'altra. Un file può essere da fare, in lavorazione, fatto, fallito (si riprova, al massimo due tentativi in tutto), in quarantena (non ci si riprova: cifrato, formato non supportato, troppi fallimenti), doppione di un altro file, saltato perché non d'ufficio, o sparito dalla cartella. Si salva a ogni esito, così un'interruzione non fa perdere più dell'ultimo file. Il database è in modalità WAL: il resoconto, o un'altra shell, può leggerlo mentre la pipeline scrive.
 
@@ -44,6 +44,21 @@ La ripresa distingue due casi. Dopo un arresto ordinato (Ctrl-C o SIGTERM) i fil
 **Il log e il resoconto.** Il log è in JSON, una riga per evento: inizio e fine di ogni esecuzione con le opzioni, scansione, ripresa, ogni tentativo di un convertitore su un file (anche fallito), l'esito finale di ogni file e i segnali di arresto. Si legge con jq, con pandas o a occhio, e un'interruzione rovina al massimo l'ultima riga. Il resoconto si ricava dal registro, in Markdown da leggere e in JSON da confrontare tra esecuzioni: quanti file per stato e per tipo, tempi e memoria per convertitore (mediana, 95° percentile, massimo), gli errori più frequenti con un esempio, i file più lenti e l'elenco delle esecuzioni.
 
 **La riga di comando.** Tre comandi: `run` converte, `scan` fa solo la scansione per vedere cosa c'è, `report` rifà il resoconto. I Markdown finiscono in un albero di cartelle uguale a quello di ingresso, con ".md" aggiunto in fondo al nome: `relazione.doc` e `relazione.docx` danno due file diversi, e i nomi troppo lunghi per il filesystem si accorciano con un'impronta. Le opzioni principali sono il numero di worker, quanti di questi possono usare LibreOffice, e dove fare le copie di lavoro. Rilanciare lo stesso comando riprende da dove si era fermato: i file convertiti non si rifanno, quelli cambiati sì. Il primo Ctrl-C finisce i documenti in corso e chiude in ordine; il secondo interrompe subito.
+
+## Una pagina per provarla
+
+Per provare la pipeline senza la riga di comando c'è una pagina web, `python -m siia43.web`. Si caricano dei file, anche cartelle intere trascinandole nella pagina, oppure si indica una cartella già sul disco. Poi si lancia la conversione e si guarda cosa succede.
+
+La pagina non ha una pipeline sua. Lancia `siia43.cli run` in un processo a parte, come lo si lancerebbe a mano, e legge quello che la pipeline lascia sul disco: il registro, in sola lettura (essendo in WAL non disturba chi scrive), il log e i Markdown. Quello che si vede è quindi il comportamento vero, con scansione, router, worker, LibreOffice e riserve. Mentre la conversione gira, la pagina mostra i conteggi per stato e le righe della riga di comando. Per ogni file mostra:
+
+- il convertitore usato, il tempo, la memoria e l'eventuale errore;
+- i tentativi presi dal log, cioè quale convertitore ha provato, com'è andata e se è passato alla riserva;
+- il Markdown, reso e come testo;
+- per i fogli di calcolo, le celle originali lette con calamine, con le celle unite evidenziate, per confrontarle con le tabelle che ne sono uscite.
+
+Tre pulsanti fanno vedere la ripresa: "Ferma" fa come Ctrl-C, "Interrompi di colpo" come kill -9, "Riprendi" rilancia lo stesso comando. Su 400 fogli Enron, dopo un kill -9 a metà, la ripresa ha rimesso in coda i 14 file che erano in lavorazione e ha finito tutti i 400 file senza convertirne nessuno due volte.
+
+I file caricati restano dati non fidati. Li apre solo la pipeline, e calamine per mostrare le celle, in un processo a parte con tempo e memoria limitati. Il Markdown si mostra senza lasciar passare HTML: un foglio con `<script>` in una cella mostra il testo, non lo esegue. Il server ascolta solo sulla macchina locale e chiede un codice d'accesso, stampato all'avvio.
 
 ## Come abbiamo misurato i fogli
 

@@ -39,6 +39,20 @@ Altre opzioni:
 - `--scratch`: dove vanno le copie di lavoro, di norma `/tmp`. Conviene un disco locale.
 - `--limit`: converte al massimo tanti file e poi si ferma.
 
+## Interfaccia web
+
+```
+python -m siia43.web            stampa un link con il codice d'accesso: http://127.0.0.1:8780/?codice=...
+```
+
+Serve per provare l'applicazione intera senza la riga di comando. Si caricano dei file, anche cartelle intere trascinandole nella pagina, oppure si indica una cartella già sul disco. Poi si lancia la conversione e si guarda il risultato.
+
+- La conversione la fa `siia43.cli run`, in un processo a parte: scansione, registro, worker, router, LibreOffice e riserve sono quelli veri.
+- La pagina mostra in diretta i conteggi per stato e le righe della riga di comando.
+- Per ogni file mostra convertitore, tempo, memoria, errore, i tentativi presi dal log, il Markdown (reso e come testo) e, per i fogli di calcolo, le celle originali. C'è anche il resoconto.
+- Ci sono tre pulsanti: "Ferma" fa come Ctrl-C, "Interrompi di colpo" come kill -9, "Riprendi" rilancia lo stesso comando. Così si vede la ripresa.
+- Le prove stanno in `~/.cache/siia43-web` (si cambia con `--cartella`). Il server ascolta solo su questa macchina e chiede il codice d'accesso.
+
 **Sul server del progetto** le conversioni grandi vanno lanciate dentro un tetto di memoria:
 
 ```
@@ -52,6 +66,7 @@ La pipeline lascia libero il 20% della memoria, ma se il sistema va in sofferenz
 ```
 contracts.py                tipi scambiati tra le due metà (Job, Outcome, Converter, Kind)
 cli.py                      riga di comando
+web.py, web.html            interfaccia web per provare la pipeline
 config/routing.yaml         regole del router
 pipeline/
   scan.py                   tipo reale dai primi byte, impronta, file nuovi e cambiati
