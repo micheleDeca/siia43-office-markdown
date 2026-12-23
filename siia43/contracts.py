@@ -1,11 +1,11 @@
 """Contratti tra le due metà della pipeline.
 
-È il testo concordato in "Divisione dei compiti SIIA-43": si cambia solo se siamo
+È il testo concordato in "Divisione dei compiti" (docs/divisione-dei-compiti.md): si cambia solo se siamo
 d'accordo tutti e due.
 
 12 dicembre 2026: aggiunti "rtf" e "html" a Kind, proposta di Antonio accettata da Michele
-("Punti da decidere con Michele", punto 1).
-14 dicembre 2026: aggiunto "xlsb", proposta di Michele ("Stato del progetto per Antonio", punto 2):
+(docs/note-di-lavoro/punti-da-decidere-con-michele.md, punto 1).
+14 dicembre 2026: aggiunto "xlsb", proposta di Michele (docs/note-di-lavoro/stato-del-progetto-per-antonio.md, punto 2):
 così il resoconto conta gli Excel binari a parte.
 """
 from dataclasses import dataclass, field

@@ -16,7 +16,7 @@ Le regole sono in `config/routing.yaml`. Le misure che le giustificano sono in `
 
 ```
 python3.12 -m venv .venv
-.venv/bin/pip install -r siia43/requirements.txt
+.venv/bin/pip install -r requirements.txt
 sudo apt install libreoffice-core libreoffice-writer libreoffice-calc libreoffice-impress python3-uno
 ```
 

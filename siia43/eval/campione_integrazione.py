@@ -2,8 +2,8 @@
 
     python -m siia43.eval.campione_integrazione /mnt/dati/semantics/campione-integrazione
 
-Composizione decisa insieme ("Punti da decidere con Michele", punto 6, e "Stato del progetto per
-Antonio", punto 6): circa 400 fogli e 600 documenti e presentazioni, più gli 11 .xlsb di Apache POI
+Composizione decisa insieme (docs/note-di-lavoro/punti-da-decidere-con-michele.md, punto 6, e docs/note-di-lavoro/stato-del-progetto-per-antonio.md,
+punto 6): circa 400 fogli e 600 documenti e presentazioni, più gli 11 .xlsb di Apache POI
 e i 4 .rtf di GovDocs1, così ogni strada del router passa almeno una volta. Con lo stesso seme esce
 lo stesso campione. I file si copiano senza aprirli (sono dati non fidati), con la struttura di
 cartelle dei corpora, e accanto si scrive elenco.tsv con l'origine di ognuno.
