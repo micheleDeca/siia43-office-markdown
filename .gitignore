@@ -56,3 +56,13 @@ report/*.toc
 report/*.out
 report/*.synctex.gz
 __pycache__/
+
+# Riferimenti scritti a mano: contengono dati personali presi dai documenti (nomi, email).
+# Restano sul server per le misure, non vanno nel repository pubblico.
+riferimento-documenti/reale*.md
+riferimento-documenti/agente/
+riferimento-documenti/dubbi-agente.md
+riferimento-documenti/dubbi-semplici.json
+riferimento-fogli/*.md
+!riferimento-fogli/ANNOTARE.md
+riferimento-fogli/annotazioni.yaml

@@ -64,6 +64,8 @@ In `USCITA` ci sono i `.md` e la cartella `_siia43/` con registro, log e resocon
 
 I corpora (109 GB) e i risultati della prova grande non sono nel repository: si scaricano e si rifanno con i comandi sopra.
 
+Non sono pubblicati nemmeno i Markdown di riferimento dei 120 file veri (60 documenti e presentazioni, 60 fogli): trascrivono documenti reali e contengono nomi e indirizzi email di persone. Nel repository ci sono la guida con cui sono stati scritti e l'elenco dei file, presi da corpora pubblici; i riferimenti si possono chiedere agli autori.
+
 ## Struttura
 
 ```
@@ -77,8 +79,8 @@ siia43/                  il codice
   eval/                  benchmark, metriche, campioni, prova grande, download dei corpora
   tests/                 prove automatiche
 report/                  la relazione in LaTeX, con figure e script delle figure
-riferimento-documenti/   60 documenti e presentazioni veri con il Markdown di riferimento e la guida per scriverlo
-riferimento-fogli/       60 fogli veri con il Markdown di riferimento
+riferimento-documenti/   guida per scrivere i riferimenti, elenco dei 60 documenti e presentazioni, esito del controllo
+riferimento-fogli/       guida e elenco dei 60 fogli
 prove-preliminari/       le prove sui tool fatte per la proposta
 corpora/LEGGIMI.md       da dove vengono i corpora e come scaricarli
 docs/                    consegna, proposta, divisione dei compiti, note di lavoro tra noi due
