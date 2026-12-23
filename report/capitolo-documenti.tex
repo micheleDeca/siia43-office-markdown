@@ -10,9 +10,10 @@ titoli con il loro livello, gli elenchi con rientro e tipo (puntato o numerato),
 unite, le note a piè di pagina e, nelle presentazioni, la divisione in diapositive e le note del relatore.
 
 Quello che non è contenuto lo lasciamo fuori di proposito: intestazioni e piè di pagina ripetuti su ogni
-pagina, numeri di pagina, filigrane, commenti, parti cancellate nelle revisioni. Delle immagini teniamo solo
-un segnaposto. Su commenti, intestazioni e immagini avevamo chiesto un parere nella proposta; senza una
-risposta abbiamo scelto così. Le scelte stanno nella guida per i riferimenti e negli adattatori, e si possono
+pagina, numeri di pagina, filigrane, commenti, parti cancellate nelle revisioni. Su commenti e intestazioni
+avevamo chiesto un parere nella proposta; senza una risposta abbiamo scelto così. Sulle immagini il prof ha
+risposto: se un'immagine contiene solo testo, il testo va nel documento; altrimenti resta l'immagine, salvata
+a parte, con un riferimento. Le scelte stanno nella guida per i riferimenti e negli adattatori, e si possono
 cambiare senza toccare il resto.
 
 \section{I tool, e perché nessuno basta da solo}\label{i-tool-e-perchuxe9-nessuno-basta-da-solo}
@@ -144,6 +145,16 @@ volte. Ora ogni documento si copia una volta in locale e si lavora sulla copia. 
 la memoria: in una prova con 64 worker la memoria del server si è esaurita, e il sistema ha chiuso l'intera
 sessione dell'utente. Da allora la pipeline tiene sempre libero il 20\% della memoria: quando scende sotto,
 smette di dare lavoro nuovo, chiude i worker fermi e rimanda il documento più pesante.
+
+\textbf{Le immagini.} I tre adattatori restituiscono le immagini con i loro byte originali, senza
+ricodificarle: in Docling sostituiamo i punti in cui il backend apre l'immagine con la libreria di grafica, in
+Pandoc il filtro Lua lascia il percorso dell'immagine nel pacchetto e i byte si leggono dal file, in
+MarkItDown li passa mammoth. Formato e dimensioni si leggono dai primi byte, anche per EMF e WMF. Le immagini
+sotto i 64 pixel per lato (icone, puntini degli elenchi, linee) si tolgono. Le altre si salvano una volta sola
+per impronta in \texttt{USCITA/\_immagini/}, e nel Markdown al loro posto c'è un link relativo: il logo
+ripetuto su venti diapositive è un file solo. Le immagini di intestazioni e piè di pagina restano fuori, come
+il resto di quelle parti. La lettura delle immagini con il modello è una fase separata, descritta nel capitolo
+di Antonio insieme alla misura.
 
 Il Markdown si scrive in un file temporaneo che poi si rinomina, così un'interruzione non lascia mai un file a
 metà. Lo stato di ogni documento sta nel registro SQLite di Antonio, descritto nel suo capitolo; la
@@ -402,8 +413,8 @@ finire in quarantena.
 \item
   \textbf{Gli .odp perdono un quarto delle parole}, e non sappiamo ancora dove.
 \item
-  \textbf{Delle immagini resta solo il segnaposto}: il testo dentro le immagini, come le diapositive fatte da
-  una foto, non arriva nel Markdown.
+  \textbf{I grafici disegnati dal programma} (i grafici di Word e PowerPoint, gli oggetti incorporati) non
+  sono immagini nel file: restano fuori, o al massimo come segnaposto, senza i loro dati.
 \item
   \textbf{La riproducibilità dipende dal giorno in 6 file su 2.000.} Riconvertiti lo stesso giorno, i 2.000
   file sono tutti uguali byte per byte; riconvertiti il giorno dopo, 6 cambiano, tutti .doc e .ppt passati da
