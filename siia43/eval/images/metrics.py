@@ -23,6 +23,7 @@ import yaml
 from rapidfuzz.distance import Levenshtein
 
 from siia43.eval.documents.metrics import _tables_score, parse
+from siia43.images import ocrcheck
 
 ANNOTATIONS = "annotazioni.yaml"
 THRESHOLDS = (0.0, 0.3, 0.5, 0.6, 0.7, 0.8, 0.9)
@@ -69,10 +70,8 @@ def decided(answer: dict | None, threshold: float | None) -> tuple[str, str]:
     if not answer or "errore" in answer:
         return "errore", ""
     kind = answer["tipo"]
-    if kind == "testo" and threshold is not None:
-        score = answer.get("accordo")
-        if score is None or score < threshold:
-            return "immagine", ""
+    if kind == "testo" and not ocrcheck.trusted(answer.get("testo", ""), answer.get("accordo"), threshold):
+        return "immagine", ""
     return kind, answer.get("testo", "") if kind == "testo" else ""
 
 

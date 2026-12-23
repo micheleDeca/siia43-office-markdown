@@ -31,7 +31,8 @@ from siia43.pipeline.processes import die_with_pipe
 
 STATE = "_siia43"
 LOG = "immagini.jsonl"
-DEFAULT_MODEL = "Qwen/Qwen3-VL-4B-Instruct"
+DEFAULT_MODEL = "Qwen/Qwen3-VL-8B-Instruct"   # scelto con la misura di Antonio: eval/images/RISULTATI.md
+DEFAULT_BATCH = 512                            # con gruppi piccoli la GPU aspetta la risposta più lunga
 ORIGINALS = {"png", "jpg", "gif", "bmp", "tif", "webp", "emf", "wmf"}
 
 
@@ -135,7 +136,8 @@ def gpu_main(gpu: str, model_name: str, threshold: float, ocr_workers: int, task
                 else:
                     batch.append(i)
             readings = model.read([loaded[i] for i in batch]) if batch else []
-            texts = [(i, r) for i, r in zip(batch, readings) if not isinstance(r, Exception) and r.kind == "testo"]
+            texts = [(i, r) for i, r in zip(batch, readings)
+                     if not isinstance(r, Exception) and r.kind == "testo" and not ocrcheck.is_formula(r.text)]
             checks = dict(zip([i for i, _ in texts], pool.map(_check, [(loaded[i], r.text) for i, r in texts])))
             for i, reading in zip(batch, readings):
                 job = jobs[i]
@@ -145,8 +147,8 @@ def gpu_main(gpu: str, model_name: str, threshold: float, ocr_workers: int, task
                     continue
                 kind, text, score = reading.kind, reading.text, None
                 if kind == "testo":
-                    score, seen = checks[i]
-                    if score is None or score < threshold:   # trascrizione vuota o inventata: resta immagine
+                    score, seen = checks.get(i, (None, ""))   # le formule non si controllano: vedi is_formula
+                    if not ocrcheck.trusted(text, score, threshold):   # trascrizione vuota o inventata: resta immagine
                         kind, text = "immagine", seen          # le parole sicure, per il testo alternativo
                 outcomes[i] = ImageOutcome(job.sha256, "done", kind, text, model.name, 0.0, score)
             per_image = (time.perf_counter() - start) / max(1, len(jobs))
@@ -158,7 +160,7 @@ def gpu_main(gpu: str, model_name: str, threshold: float, ocr_workers: int, task
 
 # --- il processo principale ---
 
-def run(output_root: Path, gpus: list[str], model: str = DEFAULT_MODEL, batch: int = 64,
+def run(output_root: Path, gpus: list[str], model: str = DEFAULT_MODEL, batch: int = DEFAULT_BATCH,
         threshold: float = 0.6, max_attempts: int = 3, limit: int | None = None, ocr_workers: int = 12,
         out=sys.stderr, source: ImageQueue | None = None) -> dict:
     """source: la coda del registro; senza, lo stato sta in un file (FolderSource)."""
@@ -248,7 +250,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("uscita", type=Path, help="la cartella di uscita della conversione")
     p.add_argument("--modello", default=DEFAULT_MODEL)
     p.add_argument("--gpu", default="0", help="GPU da usare, separate da virgole (es. 0,1)")
-    p.add_argument("--gruppo", type=int, default=64, help="immagini per gruppo, per GPU")
+    p.add_argument("--gruppo", type=int, default=DEFAULT_BATCH, help="immagini per gruppo, per GPU")
     p.add_argument("--soglia-ocr", type=float, default=0.6,
                    help="quota minima di parole trascritte ritrovate dall'OCR per fidarsi della trascrizione")
     p.add_argument("--tentativi", type=int, default=3)

@@ -103,3 +103,15 @@ def test_salvage_keeps_a_cut_answer_as_picture():
     r = vlm.salvage('{"kind": "text", "content": "Riga uno\\nRiga uno\\nRiga uno\\nRi')
     assert (r.kind, r.text) == ("immagine", "Riga uno Riga uno Riga uno Ri")
     assert vlm.salvage("niente") is None
+
+
+def test_formulas_skip_the_ocr_check():
+    assert ocrcheck.is_formula(r"$$E = \frac{m v^2}{2}$$")
+    assert ocrcheck.is_formula(r"\begin{equation} \sum_{i=1}^n x_i \end{equation}")
+    assert not ocrcheck.is_formula("Relazione annuale sulla qualità del servizio")
+    assert not ocrcheck.is_formula(r"Il costo totale è $C = a + b$ come spiegato nella sezione precedente")
+    assert ocrcheck.trusted(r"$x^2 + y^2 = r^2$", None, 0.6)
+    assert ocrcheck.is_formula(r"Q_f = λ_w · 2 · π · \frac{B_a^2}{μ_o} · ω · τ_f")
+    assert not ocrcheck.is_formula("to\\$ce\\nto\\$ce\\")          # risposta rotta, non una formula
+    assert not ocrcheck.trusted("Testo inventato", 0.2, 0.6)
+    assert ocrcheck.trusted("Testo vero", 0.9, 0.6)
