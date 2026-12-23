@@ -1,4 +1,5 @@
 """I convertitori veri, su documenti generati qui. Durano qualche secondo: importano Docling."""
+import hashlib
 import random
 import shutil
 from pathlib import Path
@@ -93,7 +94,11 @@ def test_docling_does_not_encode_images(docling, tmp_path, monkeypatch):
     document.add_paragraph("Testo")
     document.add_picture(str(tmp_path / "x.png"))
     document.save(tmp_path / "x.docx")
-    assert docling.convert(tmp_path / "x.docx").markdown == "Testo\n\n<!-- image -->\n"
+    result = docling.convert(tmp_path / "x.docx")
+    data = (tmp_path / "x.png").read_bytes()                  # i byte originali, non ricodificati
+    sha = hashlib.sha256(data).hexdigest()
+    assert result.markdown == f"Testo\n\n![](siia43-img/{sha}.png)\n"
+    assert [(p.sha256, p.data) for p in result.images] == [(sha, data)]
     assert docling_adapter.msword_backend.get_docx_to_pdf_converter() is None
 
 

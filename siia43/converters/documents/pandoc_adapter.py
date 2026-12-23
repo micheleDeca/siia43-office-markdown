@@ -8,6 +8,7 @@ import pypandoc
 from lxml import etree
 
 from siia43.contracts import Result
+from siia43.converters.documents import images
 from siia43.converters.documents.odf_lists import read_with_joined_lists
 from siia43.converters.documents.postprocess import finish, mark_code, shift_headings
 from siia43.converters.documents.tables import Mode, render_html_table
@@ -86,10 +87,11 @@ class PandocConverter:
             raise PandocError(f"formato non supportato: {path.suffix}")
         data = read_with_joined_lists(path) if source == "odt" else path.read_bytes()
         text, warnings = self._ask(source, data)
-        markdown = _replace_tables(text, self._tables)
+        markdown, pictures = _pictures(_replace_tables(text, self._tables), path)
         if source == "odt" and (title := _odt_title(path)):
             markdown = _restore_title(markdown, title)
-        return Result(finish(markdown, headings_from_bold=source != "pptx"), self._tool, warnings)
+        markdown = finish(markdown, headings_from_bold=source != "pptx")
+        return Result(markdown, self._tool, warnings, [p for p in pictures if p.sha256 in markdown])
 
     def _ask(self, source: str, data: bytes) -> tuple[str, list[str]]:
         if self._process is None or self._process.poll() is not None:
@@ -114,3 +116,34 @@ class PandocConverter:
             self._process.kill()
             self._process.communicate()
             self._process = None
+
+
+_SRC = re.compile(r"<!-- siia43-src:(\S*) alt:(.*?) -->")
+
+
+def _pictures(markdown: str, path: Path) -> tuple[str, list]:
+    """I segnaposto del filtro Lua diventano quelli di images, con i byte letti dal pacchetto originale."""
+    if "<!-- siia43-src:" not in markdown:
+        return markdown, []
+    collector = images.Collector()
+    try:
+        package = zipfile.ZipFile(path)
+        names = set(package.namelist())
+    except (OSError, zipfile.BadZipFile):
+        package, names = None, set()
+
+    def swap(m: re.Match) -> str:
+        src, alt = m[1].replace("%20", " "), m[2].strip()
+        data = None
+        for name in (src, f"word/{src}", f"ppt/{src}"):
+            if package is not None and name in names:
+                data = package.read(name)
+                break
+        pic = collector.add(data)
+        if pic is None:
+            return f"<!-- image: {alt} -->" if alt else "<!-- image -->"
+        return images.token(pic, alt)
+    markdown = _SRC.sub(swap, markdown)
+    if package is not None:
+        package.close()
+    return markdown, list(collector.images.values())

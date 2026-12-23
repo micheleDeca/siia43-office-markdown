@@ -9,6 +9,8 @@ import warnings
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from siia43.contracts import Picture
+from siia43.converters.documents import images
 from siia43.pipeline.checks import check_output, source_chars
 from siia43.pipeline.output import write_atomic
 from siia43.pipeline.processes import die_with_pipe, peak_mb, reset_peak
@@ -24,6 +26,7 @@ class Task:
     rejected: Path | None = None     # dove mettere un Markdown che non supera i controlli
     min_text_ratio: float = 0.0
     to_kind: str | None = None
+    images_dir: Path | None = None   # USCITA/_immagini; None: le immagini restano <!-- image -->
 
 
 @dataclass
@@ -36,6 +39,7 @@ class Reply:
     warnings: list[str] = field(default_factory=list)
     error_class: str | None = None
     error: str | None = None
+    images: list[Picture] = field(default_factory=list)   # senza byte: sono già in images_dir
 
 
 def _load(spec: ConverterSpec):
@@ -56,12 +60,18 @@ class _Runner:
         result = self._converters[task.tool].convert(task.source)
         check = check_output(result.markdown, source_chars(task.source, task.kind), task.min_text_ratio)
         reply = Reply("ok", result.tool, ratio=check.ratio, warnings=list(result.warnings))
+        # i link si calcolano dal Markdown finale anche per uno scartato: se è il migliore, finisce lì
+        markdown = images.place(result.markdown, task.target, task.images_dir)
+        keep = check.ok or bool(check.ratio)
+        if keep and task.images_dir is not None:
+            images.save(result.images, task.images_dir)
+            reply.images = [Picture(p.sha256, p.ext, p.width, p.height) for p in result.images]
         if check.ok:
-            write_atomic(task.target, result.markdown)
+            write_atomic(task.target, markdown)
         else:
             reply.status, reply.error_class, reply.error = "rejected", "LowText", check.problem
             if check.ratio:
-                write_atomic(task.rejected, result.markdown)
+                write_atomic(task.rejected, markdown)
         return reply
 
     def _to_office(self, task: Task) -> Reply:

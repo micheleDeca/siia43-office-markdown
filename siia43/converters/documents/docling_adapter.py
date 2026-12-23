@@ -17,9 +17,11 @@ from docling_core.transforms.serializer.markdown import (
     MarkdownTableSerializer,
     MarkdownTextSerializer,
 )
+from docling_core.types.doc.base import ImageRefMode, Size
 from docling_core.types.doc.document import (
     ContentLayer,
     DoclingDocument,
+    ImageRef,
     ListItem,
     RichTableCell,
     TableItem,
@@ -28,6 +30,7 @@ from docling_core.types.doc.document import (
 from docling_core.types.doc.labels import DocItemLabel
 
 from siia43.contracts import Result
+from siia43.converters.documents import images
 from siia43.converters.documents.odf_lists import read_with_joined_lists
 from siia43.converters.documents.postprocess import finish
 from siia43.converters.documents.tables import Cell, Mode, render
@@ -43,14 +46,72 @@ class _NoPixels:
         return None
 
 
-# Delle immagini ci serve solo il segnaposto. Docling invece le ricodifica tutte in PNG (il 90% del
-# tempo, sulle presentazioni pesanti) e per ogni EMF o WMF avvia un LibreOffice nuovo.
-# Sono dettagli interni di Docling: la versione è fissata in requirements.txt e c'è un test.
+# Docling ricodifica ogni immagine in PNG (il 90% del tempo, sulle presentazioni pesanti) e per ogni EMF
+# o WMF avvia un LibreOffice nuovo. A noi servono i byte originali: li prendiamo dove Docling li legge dal
+# pacchetto, li diamo a images.Collector e mettiamo nel documento un ImageRef con il segnaposto come uri.
+# Grafici e SmartArt non hanno byte: restano <!-- image -->. Sono dettagli interni di Docling: la versione
+# è fissata in requirements.txt e ci sono i test.
 for _backend in (msword_backend, mspowerpoint_backend, msexcel_backend, opendocument_backend):
     _backend.ImageRef = _NoPixels
 for _backend in (msword_backend, mspowerpoint_backend):
     _backend.get_docx_to_pdf_converter = lambda: None
-mspowerpoint_backend.MsPowerpointDocumentBackend._decode_picture = lambda self, image_bytes, dpi: None
+
+_COLLECTOR: images.Collector | None = None          # quello del documento in corso; uno per processo
+_MIME = {"jpg": "image/jpeg", "tif": "image/tiff", "emf": "image/emf", "wmf": "image/wmf"}
+
+
+def _ref(data: bytes | None) -> ImageRef | None:
+    if _COLLECTOR is None or (pic := _COLLECTOR.add(data)) is None:
+        return None
+    target = f"{pic.sha256}.{pic.ext}" if pic.sha256 else "decorativa"
+    return ImageRef(mimetype=_MIME.get(pic.ext, f"image/{pic.ext}"), dpi=72,
+                    size=Size(width=pic.width or 0, height=pic.height or 0), uri=Path(images.TOKEN) / target)
+
+
+_word_image_bytes = msword_backend.MsWordDocumentBackend._get_image_from_relationship
+
+
+def _word_get_image(self, *args, **kwargs):
+    data = _word_image_bytes(self, *args, **kwargs)
+    if _COLLECTOR is not None:
+        _COLLECTOR.pending = data
+    return data
+
+
+def _word_add_picture(self, doc, parent, pil_image, is_spacer=False):
+    data = _COLLECTOR.pending if _COLLECTOR is not None else None
+    if _COLLECTOR is not None:
+        _COLLECTOR.pending = None
+    layer = ContentLayer.INVISIBLE if is_spacer else self.content_layer
+    ref = None
+    if data is not None and not is_spacer:
+        size = images.picture(data)
+        # i byte devono essere quelli dell'immagine che Docling ha aperto (un SmartArt reso non ne ha)
+        if pil_image is None or size is None or size.width is None or (size.width, size.height) == pil_image.size:
+            ref = _ref(data)
+    return doc.add_picture(parent=parent, image=ref, caption=None, content_layer=layer).get_ref()
+
+
+msword_backend.MsWordDocumentBackend._get_image_from_relationship = _word_get_image
+msword_backend.MsWordDocumentBackend._add_picture_to_doc = _word_add_picture
+mspowerpoint_backend.MsPowerpointDocumentBackend._decode_picture = lambda self, image_bytes, dpi: _ref(image_bytes)
+
+
+def _odf_image_ref(odf_obj, image, *, image_loader=None):
+    """Come _image_ref_from_odf_image di Docling, ma senza aprire i pixel e senza cercare file esterni."""
+    url = opendocument_backend._odf_image_href(image)
+    if not opendocument_backend._odf_image_can_be_bitmap(image, url):
+        return None
+    data = image.get_data() if callable(getattr(image, "get_data", None)) else None
+    if data is None and odf_obj is not None and url:
+        try:
+            data = odf_obj.get_part(url)
+        except Exception:
+            data = None
+    return _ref(data)
+
+
+opendocument_backend._image_ref_from_odf_image = _odf_image_ref
 
 _FORMATS = [InputFormat.DOCX, InputFormat.PPTX, InputFormat.XLSX,
             InputFormat.ODT, InputFormat.ODP, InputFormat.ODS]
@@ -121,7 +182,13 @@ class DoclingConverter:
         source = path
         if path.suffix.lower() in _ODF:
             source = DocumentStream(name=path.name, stream=io.BytesIO(read_with_joined_lists(path)))
-        doc = self._converter.convert(source).document
+        global _COLLECTOR
+        _COLLECTOR = images.Collector()
+        try:
+            doc = self._converter.convert(source).document
+            pictures = _COLLECTOR
+        finally:
+            _COLLECTOR = None
         for item in doc.texts:
             # "2.1.3." non è un numero di elenco valido in Markdown: il livello lo dà già il rientro
             if isinstance(item, ListItem) and item.enumerated and re.fullmatch(r"(\d+\.)+", item.marker):
@@ -134,7 +201,7 @@ class DoclingConverter:
             doc=doc,
             table_serializer=_TableSerializer(self._tables),
             text_serializer=_TextSerializer(),
-            params=MarkdownParams(layers=layers),
+            params=MarkdownParams(layers=layers, image_mode=ImageRefMode.REFERENCED),
         )
         if slides:
             # ogni gruppo di primo livello è una diapositiva
@@ -145,7 +212,10 @@ class DoclingConverter:
             markdown = "\n\n".join(parts)
         else:
             markdown = serializer.serialize().text
-        return Result(finish(markdown + self._footnotes(doc), headings_from_bold=not slides), self._tool)
+        markdown = finish(markdown.replace(f"![Image]({images.TOKEN}/", f"![]({images.TOKEN}/") + self._footnotes(doc),
+                          headings_from_bold=not slides)
+        used = [p for p in pictures.images.values() if p.sha256 in markdown]
+        return Result(markdown, self._tool, images=used)
 
     @staticmethod
     def _footnotes(doc: DoclingDocument) -> str:

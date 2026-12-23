@@ -23,6 +23,7 @@ from typing import Any
 
 from siia43.contracts import Job, JobSource, Outcome
 from siia43.pipeline import worker as worker_side
+from siia43.converters.documents import images
 from siia43.pipeline.output import output_path, write_atomic
 from siia43.pipeline.processes import (
     forget,
@@ -79,7 +80,7 @@ class _JobState:
     deferrals: int = 0                                  # tentativi rimandati per mancanza di memoria
     via: str = ""                                       # "libreoffice 24.2 + " per i formati legacy
     errors: list[tuple[str, str, str]] = field(default_factory=list)      # tool, classe, messaggio
-    best: tuple[float, str, Path] | None = None          # miglior output tra quelli scartati
+    best: tuple[float, str, Path, list] | None = None    # miglior output tra quelli scartati, con le sue immagini
 
 
 @dataclass(eq=False)
@@ -278,9 +279,9 @@ class WorkerPool:
             self._ready[attempt.step.tool == LIBREOFFICE].append((state, attempt))
         elif state.best:
             # nessun tool ha superato i controlli: teniamo il migliore e lo diciamo
-            ratio, tool, path = state.best
+            ratio, tool, path, pictures = state.best
             write_atomic(state.target, path.read_text(encoding="utf-8"))
-            self._finish(state, "done", tool=tool, error=("LowText", self._error_text(state)))
+            self._finish(state, "done", tool=tool, error=("LowText", self._error_text(state)), images=pictures)
         else:
             self._finish(state, self._failure_status(state.job), error=(state.errors[0][1], self._error_text(state)))
 
@@ -292,13 +293,14 @@ class WorkerPool:
         return "quarantined" if job.attempt >= self._max_attempts else "failed"
 
     def _finish(self, state: _JobState, status: str, tool: str | None = None,
-                error: tuple[str, str] = (None, None)) -> None:
+                error: tuple[str, str] = (None, None), images: list | None = None) -> None:
         del self._active[state.job.id]
         shutil.rmtree(state.scratch, ignore_errors=True)
         self._source.report(Outcome(
             job_id=state.job.id, status=status, tool=tool,
             output_path=state.target if status == "done" else None,
-            seconds=round(state.seconds, 4), peak_mb=state.peak_mb, error_class=error[0], error=error[1]))
+            seconds=round(state.seconds, 4), peak_mb=state.peak_mb, error_class=error[0], error=error[1],
+            images=list(images or []) if status == "done" else []))
 
     # --- assegnazione ed esiti ---
 
@@ -325,7 +327,8 @@ class WorkerPool:
         else:
             target = state.target
         w.task = Task(step.tool, attempt.source, attempt.kind, target, state.scratch / f"rejected-{n}.md",
-                      step.min_text_ratio, step.to_kind)
+                      step.min_text_ratio, step.to_kind,
+                      None if step.to_kind else self._output_root / images.IMAGES_DIR)
         w.state, w.attempt, w.started, w.peak_mb = state, attempt, time.monotonic(), 0
         try:
             w.conn.send(w.task)
@@ -386,12 +389,12 @@ class WorkerPool:
             state.via = f"{reply.tool} + "
         elif reply.status == "ok":
             via = state.via if attempt.source.name.startswith("converted-") else ""
-            return self._finish(state, "done", tool=via + reply.tool)
+            return self._finish(state, "done", tool=via + reply.tool, images=reply.images)
         else:
             state.errors.append((attempt.step.tool, reply.error_class, reply.error))
             if reply.status == "rejected" and reply.ratio and (not state.best or reply.ratio > state.best[0]):
                 via = state.via if attempt.source.name.startswith("converted-") else ""
-                state.best = (reply.ratio, via + reply.tool, task.rejected)
+                state.best = (reply.ratio, via + reply.tool, task.rejected, reply.images)
         self._next_attempt(state)
 
     def _emit(self, state: _JobState, attempt: _Attempt, reply: Reply) -> None:
@@ -401,6 +404,7 @@ class WorkerPool:
         fields = asdict(reply)
         fields["tool"] = reply.tool or attempt.step.tool
         fields["seconds"] = round(reply.seconds, 4)
+        fields["images"] = [f"{p.sha256}.{p.ext}" for p in reply.images]
         self._on_event({"event": "attempt", "time": time.time(), "job_id": job.id, "path": str(job.path),
                         "sha256": job.sha256, "kind": attempt.kind, "to_kind": attempt.step.to_kind,
                         "job_attempt": job.attempt, **fields})

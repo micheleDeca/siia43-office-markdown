@@ -1,0 +1,226 @@
+"""La fase immagini: legge le immagini di USCITA/_immagini con il modello sulle GPU e riscrive i Markdown.
+
+Un processo per GPU, ognuno con il suo vLLM; il processo principale distribuisce i gruppi di immagini,
+registra ogni esito e alla fine riscrive i Markdown. Si ferma con Ctrl-C e riparte da dove era.
+
+Lo stato sta in USCITA/_siia43/immagini.jsonl (FolderSource): è provvisorio, finché la tabella delle
+immagini non entra nel registro di Antonio con lo stesso contratto (ImageSource).
+"""
+import argparse
+import json
+import multiprocessing as mp
+import os
+import queue
+import signal
+import sys
+import time
+from collections import Counter
+from concurrent.futures import ProcessPoolExecutor
+from dataclasses import asdict
+from pathlib import Path
+
+from siia43.contracts import ImageJob, ImageOutcome
+from siia43.images import apply as apply_module
+from siia43.images import ocrcheck, prepare
+
+STATE = "_siia43"
+LOG = "immagini.jsonl"
+DEFAULT_MODEL = "Qwen/Qwen3-VL-4B-Instruct"
+ORIGINALS = {"png", "jpg", "gif", "bmp", "tif", "webp", "emf", "wmf"}
+
+
+class FolderSource:
+    """Le immagini da leggere sono i file di _immagini; gli esiti si aggiungono a un JSON a righe."""
+
+    def __init__(self, output_root: Path, max_attempts: int = 3, limit: int | None = None):
+        self.folder = output_root / apply_module.IMAGES_DIR
+        self.log = output_root / STATE / LOG
+        self.max_attempts = max_attempts
+        self.outcomes: dict[str, ImageOutcome] = {}
+        self.attempts: Counter = Counter()
+        if self.log.exists():
+            for line in self.log.read_text(encoding="utf-8").splitlines():
+                try:
+                    o = ImageOutcome(**json.loads(line))
+                except (json.JSONDecodeError, TypeError):
+                    continue                              # una riga a metà dopo un kill -9
+                self.attempts[o.sha256] += 1
+                self.outcomes[o.sha256] = o
+        names = sorted(os.listdir(self.folder)) if self.folder.is_dir() else []
+        vectors = {n.rsplit(".", 1)[0] for n in names if n.endswith((".emf", ".wmf"))}
+        self._todo: list[ImageJob] = []
+        for name in names:
+            sha, _, ext = name.partition(".")
+            if name.startswith(".") or ext not in ORIGINALS or len(sha) != 64:
+                continue
+            if ext == "png" and sha in vectors:
+                continue                                  # è il raster di un EMF o WMF, non un'immagine sua
+            done = self.outcomes.get(sha)
+            if done is not None and done.status in ("done", "quarantined"):
+                continue
+            self._todo.append(ImageJob(sha, self.folder / name, self.attempts[sha] + 1))
+        if limit is not None:
+            self._todo = self._todo[:limit]
+        self.total = len(self._todo)
+        self._file = None
+
+    def next_images(self, n: int) -> list[ImageJob]:
+        jobs, self._todo = self._todo[:n], self._todo[n:]
+        return jobs
+
+    def report(self, outcome: ImageOutcome) -> None:
+        if outcome.status == "failed" and self.attempts[outcome.sha256] + 1 >= self.max_attempts:
+            outcome.status = "quarantined"
+        if self._file is None:
+            self.log.parent.mkdir(parents=True, exist_ok=True)
+            self._file = open(self.log, "a", encoding="utf-8")
+        self._file.write(json.dumps(asdict(outcome), ensure_ascii=False) + "\n")
+        self.attempts[outcome.sha256] += 1
+        self.outcomes[outcome.sha256] = outcome
+
+    def flush(self) -> None:
+        if self._file is not None:
+            self._file.flush()
+            os.fsync(self._file.fileno())
+
+
+# --- il processo di una GPU ---
+
+def _load(job: ImageJob):
+    try:
+        return prepare.load(job.path)
+    except Exception as e:                                # file rotto: lo dice l'esito
+        return e
+
+
+def _check(args) -> tuple[float | None, str]:
+    image, text = args
+    seen = ocrcheck.ocr(image)
+    return ocrcheck.agreement(text, seen), seen
+
+
+def gpu_main(gpu: str, model_name: str, threshold: float, ocr_workers: int, tasks, results) -> None:
+    os.environ["CUDA_VISIBLE_DEVICES"] = gpu
+    signal.signal(signal.SIGINT, signal.SIG_IGN)          # Ctrl-C lo gestisce il processo principale
+    from siia43.images.vlm import Model
+    model = Model(model_name)
+    results.put(("pronto", gpu, None))
+    with ProcessPoolExecutor(ocr_workers, mp_context=mp.get_context("spawn")) as pool:
+        while (jobs := tasks.get()) is not None:
+            start = time.perf_counter()
+            prepare.rasterize([j.path for j in jobs])
+            loaded = [_load(j) for j in jobs]
+            outcomes: list[ImageOutcome | None] = [None] * len(jobs)
+            batch = []
+            for i, (job, image) in enumerate(zip(jobs, loaded)):
+                if isinstance(image, Exception):
+                    outcomes[i] = ImageOutcome(job.sha256, "failed", None, "", model.name, 0.0,
+                                               error_class=type(image).__name__, error=str(image)[:300])
+                elif image is None:
+                    outcomes[i] = ImageOutcome(job.sha256, "done", "decorativa", "", None, 0.0)
+                else:
+                    batch.append(i)
+            readings = model.read([loaded[i] for i in batch]) if batch else []
+            texts = [(i, r) for i, r in zip(batch, readings) if not isinstance(r, Exception) and r.kind == "testo"]
+            checks = dict(zip([i for i, _ in texts], pool.map(_check, [(loaded[i], r.text) for i, r in texts])))
+            for i, reading in zip(batch, readings):
+                job = jobs[i]
+                if isinstance(reading, Exception):
+                    outcomes[i] = ImageOutcome(job.sha256, "failed", None, "", model.name, 0.0,
+                                               error_class=type(reading).__name__, error=str(reading)[:300])
+                    continue
+                kind, text, score = reading.kind, reading.text, None
+                if kind == "testo":
+                    score, seen = checks[i]
+                    if score is None or score < threshold:   # trascrizione vuota o inventata: resta immagine
+                        kind, text = "immagine", seen          # le parole sicure, per il testo alternativo
+                outcomes[i] = ImageOutcome(job.sha256, "done", kind, text, model.name, 0.0, score)
+            per_image = (time.perf_counter() - start) / max(1, len(jobs))
+            for o in outcomes:
+                o.seconds = round(per_image, 4)
+            results.put(("esiti", gpu, outcomes))
+
+
+# --- il processo principale ---
+
+def run(output_root: Path, gpus: list[str], model: str = DEFAULT_MODEL, batch: int = 64,
+        threshold: float = 0.6, max_attempts: int = 3, limit: int | None = None, ocr_workers: int = 12,
+        out=sys.stderr) -> dict:
+    source = FolderSource(output_root, max_attempts, limit)
+    print(f"immagini da leggere: {source.total}", file=out, flush=True)
+    stats = Counter()
+    if source.total:
+        ctx = mp.get_context("spawn")
+        results = ctx.Queue()
+        tasks = {g: ctx.Queue() for g in gpus}
+        procs = {g: ctx.Process(target=gpu_main, args=(g, model, threshold, ocr_workers, tasks[g], results), daemon=True)
+                 for g in gpus}
+        for p in procs.values():
+            p.start()
+        in_flight = Counter()
+        start = time.monotonic()
+        done = 0
+        try:
+            ready = set()
+            while len(ready) < len(gpus):                 # il modello si carica una volta per GPU
+                kind, g, _ = results.get(timeout=1800)
+                ready.add(g)
+            print(f"modello pronto su {len(gpus)} GPU in {time.monotonic() - start:.0f} s", file=out, flush=True)
+            start = time.monotonic()
+            for g in gpus:                                # due gruppi a testa: mentre uno gira, l'altro si prepara
+                for _ in range(2):
+                    if jobs := source.next_images(batch):
+                        tasks[g].put(jobs)
+                        in_flight[g] += 1
+            while sum(in_flight.values()):
+                try:
+                    kind, g, outcomes = results.get(timeout=60)
+                except queue.Empty:
+                    dead = [g for g, p in procs.items() if not p.is_alive() and in_flight[g]]
+                    if dead:
+                        raise RuntimeError(f"il processo della GPU {dead[0]} si è fermato")
+                    continue
+                in_flight[g] -= 1
+                for o in outcomes:
+                    source.report(o)
+                    stats[o.kind if o.status == "done" else o.status] += 1
+                source.flush()
+                done += len(outcomes)
+                if jobs := source.next_images(batch):
+                    tasks[g].put(jobs)
+                    in_flight[g] += 1
+                rate = done / max(1e-9, time.monotonic() - start)
+                print(f"  {done}/{source.total} immagini, {rate:.1f}/s, {dict(stats)}", file=out, flush=True)
+        except KeyboardInterrupt:
+            print("\nfermato: gli esiti registrati restano, il prossimo giro riparte da lì", file=out, flush=True)
+        finally:
+            for g in gpus:
+                tasks[g].put(None)
+            for p in procs.values():
+                p.join(30)
+                if p.is_alive():
+                    p.kill()
+        stats["secondi"] = round(time.monotonic() - start, 1)
+    changed = apply_module.apply(output_root, source.outcomes)
+    print(f"Markdown riscritti: {changed}", file=out, flush=True)
+    return {**stats, "markdown": changed}
+
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(prog="python -m siia43.images", description=__doc__.split("\n\n")[0])
+    p.add_argument("uscita", type=Path, help="la cartella di uscita della conversione")
+    p.add_argument("--modello", default=DEFAULT_MODEL)
+    p.add_argument("--gpu", default="0", help="GPU da usare, separate da virgole (es. 0,1)")
+    p.add_argument("--gruppo", type=int, default=64, help="immagini per gruppo, per GPU")
+    p.add_argument("--soglia-ocr", type=float, default=0.6,
+                   help="quota minima di parole trascritte ritrovate dall'OCR per fidarsi della trascrizione")
+    p.add_argument("--tentativi", type=int, default=3)
+    p.add_argument("--limite", type=int, default=None, help="solo le prime N immagini (per le prove)")
+    p.add_argument("--ocr-worker", type=int, default=12, help="processi OCR per GPU")
+    a = p.parse_args(argv)
+    run(a.uscita, a.gpu.split(","), a.modello, a.gruppo, a.soglia_ocr, a.tentativi, a.limite, a.ocr_worker)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

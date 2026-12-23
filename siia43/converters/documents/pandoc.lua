@@ -26,10 +26,12 @@ function Pandoc(doc)
   return pandoc.Pandoc(front)
 end
 
--- Le immagini non vengono estratte: resta un segnaposto con il testo alternativo.
+-- Un segnaposto con il percorso dell'immagine nel pacchetto e il testo alternativo: i byte li legge
+-- l'adattatore dal file originale (pandoc_adapter._pictures).
 function Image(img)
   local alt = pandoc.utils.stringify(img.caption):gsub('%-%-+', '-'):gsub('%s+', ' ')
-  return pandoc.RawInline('html', alt ~= '' and '<!-- image: ' .. alt .. ' -->' or '<!-- image -->')
+  local src = img.src:gsub('%s', '%%20'):gsub('%-%-+', '-')
+  return pandoc.RawInline('html', '<!-- siia43-src:' .. src .. ' alt:' .. alt .. ' -->')
 end
 
 -- Rumore tipico di Word: segnalibri, sottolineature, rimandi interni del sommario.
