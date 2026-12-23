@@ -32,12 +32,12 @@
 
 Il task chiede una pipeline che prenda una cartella di documenti Office e OpenDocument e scriva, per ognuno, un Markdown che ne conservi struttura e contenuto. In più deve scalare oltre 100.000 documenti, resistere a errori e riavvii registrando ogni operazione, scegliere il tool in base al documento e andare il più veloce possibile.
 
-La difficoltà è che i documenti veri sono molto diversi da quelli di prova: formati del 1997 accanto a quelli di oggi, file cifrati o rovinati, estensioni che mentono, titoli fatti con il grassetto invece che con uno stile, fogli di calcolo con più tabelle e intestazioni su più righe. Nessun tool esistente li tratta tutti bene, e un errore su un file non deve fermare gli altri 99.999.
+La difficoltà è che i documenti veri sono molto diversi da quelli di prova: formati del 1997 accanto a quelli di oggi, file cifrati o rovinati, estensioni che mentono, titoli fatti con il grassetto invece che con uno stile, fogli di calcolo con più tabelle e intestazioni su più righe. Nessun tool esistente li tratta tutti bene, e un errore su un file non deve fermare gli altri 99.999. La tabella riassume le cinque richieste del prof e cosa abbiamo ottenuto per ciascuna.
 
 \begin{center}\small
 \begin{tabularx}{\textwidth}{@{}l X@{}}
 \toprule
-\textbf{Richiesta} & \textbf{Risultato} \\
+\textbf{Cosa chiede il prof} & \textbf{Cosa abbiamo ottenuto} \\
 \midrule
 Conservare la struttura & 98\% delle parole nei documenti, 95\% nelle presentazioni; titoli, elenchi e tabelle per circa due terzi \\
 Oltre 100.000 documenti & 105.348 file veri convertiti in 70 minuti con 64 worker \\
