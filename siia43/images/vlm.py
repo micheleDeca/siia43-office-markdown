@@ -42,6 +42,24 @@ def parse(raw: str) -> Reading:
     return Reading(kind, str(data.get("content", "")).strip(), raw)
 
 
+def salvage(raw: str) -> Reading | None:
+    """Una risposta tagliata dal limite di token (di solito il modello si è messo a ripetere).
+
+    La trascrizione a metà non vale come testo: l'immagine resta immagine, e l'inizio del contenuto
+    serve solo per il testo alternativo.
+    """
+    kind = re.search(r'"kind"\s*:\s*"(text|picture)"', raw)
+    if not kind:
+        return None
+    content = re.search(r'"content"\s*:\s*"(.*)', raw, re.S)
+    text = content[1] if content else ""
+    try:
+        text = json.loads(f'"{text[:600].rstrip(chr(92))}"')
+    except json.JSONDecodeError:
+        text = text.replace("\\n", "\n")
+    return Reading("immagine", " ".join(text.split())[:300], raw)
+
+
 class Model:
     """vLLM in questo processo, su una GPU sola (CUDA_VISIBLE_DEVICES lo decide chi avvia il processo)."""
 
@@ -60,7 +78,7 @@ class Model:
         except ImportError:                            # vLLM fino alla 0.10
             from vllm.sampling_params import GuidedDecodingParams
             constraint = {"guided_decoding": GuidedDecodingParams(json=SCHEMA)}
-        self._params = SamplingParams(temperature=0.0, max_tokens=max_tokens, **constraint)
+        self._params = SamplingParams(temperature=0.0, max_tokens=max_tokens, repetition_penalty=1.05, **constraint)
         messages = [{"role": "user", "content": [{"type": "image"}, {"type": "text", "text": PROMPT}]}]
         self._prompt = self._processor.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
 
@@ -69,10 +87,23 @@ class Model:
         requests = [{"prompt": self._prompt, "multi_modal_data": {"image": im}} for im in images]
         outputs = self._llm.generate(requests, self._params, use_tqdm=False)
         readings: list[Reading | Exception] = []
+        self.tokens = 0
         for out in outputs:
-            raw = out.outputs[0].text
+            raw, finish = out.outputs[0].text, out.outputs[0].finish_reason
+            self.tokens += len(out.outputs[0].token_ids)
             try:
                 readings.append(parse(raw))
             except (ValueError, json.JSONDecodeError) as e:
-                readings.append(e)
+                cut = salvage(raw) if finish == "length" else None
+                readings.append(cut if cut is not None else ValueError(f"{finish}: {e}"))
         return readings
+
+    def close(self) -> None:
+        """Ferma il processo del motore: senza, a volte resta vivo e tiene occupata la GPU."""
+        import multiprocessing
+        try:
+            self._llm.llm_engine.engine_core.shutdown()
+        except Exception:
+            pass
+        for child in multiprocessing.active_children():
+            child.kill()

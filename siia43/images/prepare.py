@@ -5,11 +5,14 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageChops, ImageFile
 
 Image.MAX_IMAGE_PIXELS = 300_000_000            # oltre, quasi sicuramente un file rotto o una bomba
 VECTOR = {"emf", "wmf"}
+ImageFile.LOAD_TRUNCATED_IMAGES = True          # a qualche JPEG mancano gli ultimi byte: si vede lo stesso
 MAX_SIDE = 1600                                 # il modello non legge meglio oltre, e costa di più
+_EXPORT = ('png:draw_png_Export:{"PixelWidth":{"type":"long","value":"3176"},'      # una pagina A4 a 384 dpi
+           '"PixelHeight":{"type":"long","value":"4492"}}')
 MIN_SIDE = 64                                   # come converters/documents/images.MIN_SIDE
 
 
@@ -19,7 +22,11 @@ def raster_path(path: Path) -> Path:
 
 
 def rasterize(paths: list[Path], timeout: float = 300) -> None:
-    """EMF e WMF in PNG con LibreOffice, a gruppi; i temporanei restano in una cartella che si cancella."""
+    """EMF e WMF in PNG con LibreOffice, a gruppi; i temporanei restano in una cartella che si cancella.
+
+    LibreOffice posa il disegno su una pagina A4, spesso piccolo in mezzo al bianco: si esporta in grande e si
+    ritaglia, altrimenti le scritte di una tabella arrivano al modello alte pochi pixel.
+    """
     todo = [p for p in paths if p.suffix[1:] in VECTOR and not raster_path(p).exists()]
     if not todo:
         return
@@ -33,15 +40,28 @@ def rasterize(paths: list[Path], timeout: float = 300) -> None:
             chunk = todo[start:start + 200]
             try:
                 subprocess.run([program, f"-env:UserInstallation={(tmp / 'profilo').as_uri()}", "--headless",
-                                "--norestore", "--convert-to", "png", "--outdir", str(tmp / "png"), *map(str, chunk)],
+                                "--norestore", "--convert-to", _EXPORT, "--outdir", str(tmp / "png"), *map(str, chunk)],
                                env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                stderr=subprocess.DEVNULL, timeout=timeout)
             except subprocess.TimeoutExpired:
                 continue
             for p in chunk:
                 made = tmp / "png" / f"{p.stem}.png"
-                if made.exists():
-                    os.replace(made, raster_path(p))
+                if made.exists():                 # /tmp può stare su un altro disco: copia, poi rinomina
+                    part = p.with_name(f".{p.stem}.{os.getpid()}.part")
+                    _trim(made, part)
+                    os.replace(part, raster_path(p))
+
+
+def _trim(source: Path, target: Path, margin: int = 24) -> None:
+    """Copia l'immagine senza il bianco attorno al disegno."""
+    with Image.open(source) as im:
+        image = im.convert("RGB")
+    box = ImageChops.difference(image, Image.new("RGB", image.size, "white")).getbbox()
+    if box:
+        image = image.crop((max(0, box[0] - margin), max(0, box[1] - margin),
+                            min(image.width, box[2] + margin), min(image.height, box[3] + margin)))
+    image.save(target, "PNG")
 
 
 def load(path: Path) -> Image.Image | None:

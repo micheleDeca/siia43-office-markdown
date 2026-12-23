@@ -41,15 +41,19 @@ def rewrite(markdown: str, readings: dict[str, ImageOutcome], rasters: set[str])
     return re.sub(r"\n{3,}", "\n\n", out) if out != markdown else out
 
 
-def apply(output_root: Path, readings: dict[str, ImageOutcome]) -> int:
-    """Riscrive in modo atomico i Markdown di output_root che contengono immagini lette. Torna quanti."""
+def apply(output_root: Path, readings: dict[str, ImageOutcome], files: list[str] | None = None) -> int:
+    """Riscrive in modo atomico i Markdown di output_root che contengono immagini lette. Torna quanti.
+
+    files: i Markdown da guardare, relativi a output_root; senza, si aprono tutti quelli della cartella.
+    """
     folder = output_root / IMAGES_DIR
     names = [p.name for p in folder.iterdir()] if folder.is_dir() else []
     vectors = {n.rsplit(".", 1)[0] for n in names if n.endswith((".emf", ".wmf"))}
     rasters = {n[:-4] for n in names if n.endswith(".png") and n[:-4] in vectors}
     changed = 0
-    for path in output_root.rglob("*.md"):
-        if path.name.startswith(".") or "_siia43" in path.parts:
+    paths = output_root.rglob("*.md") if files is None else (output_root / f for f in files)
+    for path in paths:
+        if path.name.startswith(".") or "_siia43" in path.parts or not path.is_file():
             continue
         text = path.read_text(encoding="utf-8")
         if f"{IMAGES_DIR}/" not in text:

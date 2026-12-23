@@ -28,8 +28,12 @@ def ocr(image) -> str:
     """Il testo dell'immagine secondo RapidOCR (CPU); l'istanza si crea una volta per processo."""
     global _ENGINE
     if _ENGINE is None:
+        import cv2
         from rapidocr import RapidOCR
-        _ENGINE = RapidOCR(params={"Global.log_level": "error"})
+        # un thread per processo: di norma ognuno ne apre uno per ogni processore, e dodici processi si intralciano
+        cv2.setNumThreads(1)
+        _ENGINE = RapidOCR(params={"Global.log_level": "error", "EngineConfig.onnxruntime.intra_op_num_threads": 1,
+                                   "EngineConfig.onnxruntime.inter_op_num_threads": 1})
     import numpy
     result = _ENGINE(numpy.asarray(image))
     return " ".join(getattr(result, "txts", None) or ())

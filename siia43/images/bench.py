@@ -44,20 +44,23 @@ def main(argv: list[str] | None = None) -> int:
     load_s = time.perf_counter() - t
     model.read(images[:4])                                 # riscaldamento
     t = time.perf_counter()
-    readings = []
+    readings, tokens = [], 0
     for start in range(0, len(images), a.gruppo):
         readings += model.read(images[start:start + a.gruppo])
+        tokens += model.tokens
     seconds = time.perf_counter() - t
     kinds = Counter("errore" if isinstance(r, Exception) else r.kind for r in readings)
     summary = {"modello": a.modello, "immagini": len(images), "secondi": round(seconds, 1),
                "immagini_al_secondo": round(len(images) / seconds, 2), "caricamento_s": round(load_s, 1),
-               "tipi": dict(kinds)}
+               "token_in_uscita_medi": round(tokens / max(1, len(images))), "tipi": dict(kinds)}
     print(json.dumps(summary, ensure_ascii=False), flush=True)
     out = a.cartella.parent / f"bench-{a.modello.replace('/', '_')}.json"
     out.write_text(json.dumps({**summary, "risposte": [
         {"file": n, **({"errore": str(r)} if isinstance(r, Exception) else {"tipo": r.kind, "testo": r.text})}
         for n, r in zip(names, readings)]}, ensure_ascii=False, indent=1))
-    return 0
+    sys.stdout.flush()
+    model.close()
+    os._exit(0)                                            # vLLM a volte resta appeso alla chiusura
 
 
 if __name__ == "__main__":

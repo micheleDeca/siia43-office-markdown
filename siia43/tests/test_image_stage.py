@@ -97,3 +97,9 @@ def test_apply_rewrites_only_files_with_read_images(tmp_path):
     (tmp_path / "y.docx.md").write_text("niente immagini\n")
     assert apply.apply(tmp_path, {SHA_A: done(SHA_A, "testo", "Ciao")}) == 1
     assert "Ciao" in (tmp_path / "a" / "x.docx.md").read_text()
+
+
+def test_salvage_keeps_a_cut_answer_as_picture():
+    r = vlm.salvage('{"kind": "text", "content": "Riga uno\\nRiga uno\\nRiga uno\\nRi')
+    assert (r.kind, r.text) == ("immagine", "Riga uno Riga uno Riga uno Ri")
+    assert vlm.salvage("niente") is None
