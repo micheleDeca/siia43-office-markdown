@@ -9,7 +9,7 @@ from pathlib import Path
 import openpyxl
 import pytest
 
-from siia43.web import Errore, Prove, make_handler, relative
+from siia43.web import Errore, Prove, make_handler, relative, render
 
 CODE = "codice-di-prova"
 
@@ -43,7 +43,7 @@ def call(port, method, path, body=None, cookie=True, header=True, raw=False):
     conn.close()
     try:
         return response.status, json.loads(payload)
-    except json.JSONDecodeError:
+    except ValueError:                                  # non è JSON: la pagina, un Markdown, un'immagine
         return response.status, payload
 
 
@@ -149,3 +149,54 @@ def test_folder_on_disk_stop_and_resume(server, tmp_path):
     assert status["conteggi"]["done"] == 40 and len(status["esecuzioni"]) == 2
     assert call(port, "DELETE", f"/api/prove/{pid}")[0] == 200
     assert len(list(target.glob("*.xlsx.md"))) == 40           # le cartelle sul disco restano
+
+
+def test_images_are_shown_and_read(server, tmp_path, monkeypatch):
+    """Conversione, immagini nel dettaglio, lettura con un lettore finto, trascrizione al posto dell'immagine."""
+    from docx import Document
+    from PIL import Image
+
+    from siia43.tests.test_image_queue import text_image
+    prove, port = server
+    monkeypatch.delenv("SIIA43_GPU_PYTHON", raising=False)
+    text_image(tmp_path / "t.png")
+    Image.new("RGB", (120, 90), (200, 30, 30)).save(tmp_path / "f.png")
+    d = Document()
+    d.add_paragraph("Prima")
+    d.add_picture(str(tmp_path / "f.png"))
+    d.add_picture(str(tmp_path / "t.png"))
+    d.save(tmp_path / "x.docx")
+    pid = call(port, "POST", "/api/prove", {"nome": "immagini"})[1]["id"]
+    call(port, "PUT", f"/api/prove/{pid}/carica?percorso=a/x.docx", (tmp_path / "x.docx").read_bytes(), raw=True)
+    status, answer = call(port, "POST", f"/api/prove/{pid}/immagini", {})
+    assert status == 400 and "GPU" in answer["errore"]
+    call(port, "POST", f"/api/prove/{pid}/avvia", {"worker": 1})
+    state = _wait(port, pid)
+    assert state["immagini"]["statuses"]["todo"] == 2 and state["gpu"] is False
+
+    fid = call(port, "GET", f"/api/prove/{pid}/file")[1]["file"][0]["id"]
+    detail = call(port, "GET", f"/api/prove/{pid}/file/{fid}")[1]
+    photo, text = detail["immagini"]                               # nell'ordine del documento
+    assert photo["status"] == "todo" and photo["visibile"]
+    assert f'src="/api/prove/{pid}/immagine/{photo["nome"]}"' in detail["html"]
+    status, data = call(port, "GET", f"/api/prove/{pid}/immagine/{photo['nome']}")
+    assert status == 200 and data == (tmp_path / "f.png").read_bytes()
+    assert call(port, "GET", f"/api/prove/{pid}/immagine/{photo['nome']}", cookie=False)[0] == 403
+    assert call(port, "GET", f"/api/prove/{pid}/immagine/{'0' * 64}.png")[0] == 404
+    assert call(port, "GET", f"/api/prove/{pid}/immagine/..%2f_siia43%2fregistry.sqlite")[0] == 404
+
+    monkeypatch.setenv("SIIA43_GPU_PYTHON", __import__("sys").executable)
+    assert call(port, "POST", f"/api/prove/{pid}/immagini", {"modello": "siia43.tests.image_fakes:Fake"})[0] == 400
+    prove.read_images(pid, "siia43.tests.image_fakes:Fake")
+    time.sleep(0.5)
+    state = _wait(port, pid)
+    assert state["immagini"]["kinds"] == {"testo": 1, "immagine": 1}, state["righe"]
+    detail = call(port, "GET", f"/api/prove/{pid}/file/{fid}")[1]
+    assert "RELAZIONE ANNUALE 2026" in detail["html"] and text["nome"] not in detail["html"]
+    assert [i["kind"] for i in detail["immagini"]] == ["immagine", "testo"]
+
+
+def test_only_our_images_are_relinked():
+    sha = "a" * 64
+    html = render(f"![x](../_immagini/{sha}.png) ![y](http://altrove/_immagini/{sha}.png)", "/api/prove/001/immagine")
+    assert f'src="/api/prove/001/immagine/{sha}.png"' in html and 'src="http://altrove' in html

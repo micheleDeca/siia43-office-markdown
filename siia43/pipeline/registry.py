@@ -17,9 +17,13 @@ Ripresa: dopo un arresto ordinato (Ctrl-C, SIGTERM) i job presi e mai iniziati t
 "todo", il tentativo in corso non conta, ma conta l'interruzione. Un file che era in lavorazione
 a max_interrupts cadute è probabilmente lui a farle, e va in quarantena.
 
+Le immagini trovate nei documenti stanno in altre due tabelle dello stesso database: vedi image_queue.py.
+
 Modalità WAL: chi legge (il resoconto, un'altra shell con sqlite3) non blocca chi scrive.
 Si fa commit a ogni esito: dopo un'interruzione non si perde più dell'ultimo file.
 """
+import os
+import re
 import sqlite3
 import time
 from collections.abc import Callable
@@ -27,6 +31,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from siia43.contracts import Job, Outcome
+from siia43.pipeline import image_queue
 from siia43.pipeline.output import output_path, write_atomic
 from siia43.pipeline.scan import Entry, inspect_many, walk
 
@@ -62,6 +67,7 @@ CREATE TABLE IF NOT EXISTS runs (
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 """
 STATUSES = ("todo", "in_progress", "done", "failed", "quarantined", "duplicate", "skipped", "missing")
+_IMAGE_LINK = re.compile(r"(?:\.\./)*" + image_queue.IMAGES_DIR + r"/(?=[0-9a-f]{64}\.)")
 _LIVE = ("todo", "failed", "done", "quarantined", "duplicate")   # stati di un file presente e d'ufficio
 
 
@@ -90,6 +96,7 @@ class Registry:
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.execute("PRAGMA synchronous=NORMAL")      # con WAL resta coerente anche se il sistema cade
         self.db.executescript(SCHEMA)
+        self.db.executescript(image_queue.SCHEMA)
         self._check_roots()
 
     def close(self) -> None:
@@ -205,6 +212,7 @@ class Registry:
                 " interrupts = 0, primary_id = NULL, tool = NULL, output = NULL, seconds = NULL, peak_mb = NULL,"
                 " error_class = NULL, error = NULL, updated = ? WHERE id = ?",
                 (entry.size, entry.mtime_ns, digest, kind, status, now, old[0]))
+            image_queue.unlink(self.db, old[0])         # il contenuto è cambiato: le immagini di prima non valgono
 
     def dedupe(self) -> int:
         """Per ogni contenuto presente più volte, se ne converte uno solo. Restituisce i file in attesa di copia.
@@ -268,6 +276,8 @@ class Registry:
                 " error = ?, updated = ? WHERE id = ?",
                 (status, outcome.tool, output, outcome.seconds, outcome.peak_mb, outcome.error_class,
                  outcome.error, time.time(), outcome.job_id))
+            if status == "done":
+                image_queue.link(self.db, outcome.job_id, outcome.images)
         if status != outcome.status:
             outcome = Outcome(**{**vars(outcome), "status": status})
         self._notify(outcome, row[0])
@@ -306,12 +316,15 @@ class Registry:
         note = f"copia del file {primary}"
         for fid, path in waiting:
             target = output_path(Path(path), self.input_root, self.output_root)
-            write_atomic(target, text)
+            # i link alle immagini sono relativi al Markdown: in un'altra cartella cambia il percorso
+            folder = Path(os.path.relpath(self.output_root / image_queue.IMAGES_DIR, target.parent)).as_posix()
+            write_atomic(target, _IMAGE_LINK.sub(f"{folder}/", text))
             with self.db:
                 self.db.execute(
                     "UPDATE files SET status = 'done', tool = ?, output = ?, seconds = 0, error_class = 'Duplicate',"
                     " error = ?, updated = ? WHERE id = ?",
                     (tool, target.relative_to(self.output_root).as_posix(), note, now, fid))
+                image_queue.copy_links(self.db, primary, fid)
             self._notify(Outcome(fid, "done", tool, target, 0.0, 0, "Duplicate", note), path)
 
     def _notify(self, outcome: Outcome, path: str) -> None:

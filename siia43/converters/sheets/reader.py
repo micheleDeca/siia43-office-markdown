@@ -14,6 +14,8 @@ from typing import Any
 import python_calamine as calamine
 from lxml import etree
 
+from siia43.converters.sheets.pictures import Placed, read_pictures
+
 # prima riga, prima colonna, ultima riga, ultima colonna: da 0, estremi compresi
 Merge = tuple[int, int, int, int]
 
@@ -38,6 +40,7 @@ class Sheet:
     rows: list[list[Any]]        # valori da (top, left) in poi; "" è una cella vuota
     merges: list[Merge] = field(default_factory=list)   # coordinate assolute nel foglio
     other: str = ""              # non un foglio di dati: "grafico", "macro", "dialogo"
+    pictures: list[Placed] = field(default_factory=list)
 
 
 @dataclass
@@ -52,7 +55,27 @@ class CalaminePanic(RuntimeError):
 
 
 def read_workbook(path: Path) -> Workbook:
-    path = Path(path)
+    workbook = _read_cells(Path(path))
+    _add_pictures(Path(path), workbook)
+    return workbook
+
+
+def _add_pictures(path: Path, workbook: Workbook) -> None:
+    """Un file con le celle buone e un disegno rotto si converte lo stesso, con un avviso."""
+    try:
+        parts = None
+        if path.suffix.lower() in (".xlsx", ".xlsm"):
+            with zipfile.ZipFile(path) as z:
+                parts = _xlsx_sheet_parts(z)
+        pictures = read_pictures(path, parts)
+    except Exception as e:
+        workbook.warnings.append(f"immagini non lette ({type(e).__name__}: {e})"[:300])
+        return
+    for sheet in workbook.sheets:
+        sheet.pictures = pictures.get(sheet.name, [])
+
+
+def _read_cells(path: Path) -> Workbook:
     try:
         return _read_workbook(path)
     except BaseException as e:

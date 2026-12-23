@@ -14,6 +14,8 @@ La pipeline è un programma Python che si lancia da riga di comando su una carte
 
 I convertitori sono quattro. Per documenti e presentazioni usiamo Docling, Pandoc e MarkItDown, ognuno con un adattatore che ne corregge i difetti noti; i formati vecchi (.doc, .rtf, .ppt, .xlsb) passano prima da LibreOffice, che li salva nel formato moderno. Per i fogli di calcolo abbiamo scritto un convertitore nostro, perché nessuno dei tool ne ricostruisce la struttura. Il router sceglie il convertitore in base al formato e al contenuto: per esempio un .docx con note a piè di pagina va a Pandoc, l'unico che tiene i richiami al loro posto.
 
+Le immagini dentro i documenti si salvano a parte, una volta sola anche se compaiono in molti file, e nel Markdown resta un link. Una seconda fase, separata dalla conversione, le fa leggere a un modello su GPU: se un'immagine è solo testo, il testo prende il posto del link.
+
 | Richiesta | Come risponde la pipeline |
 | --- | --- |
 | Struttura fedele | convertitori scelti e corretti formato per formato, misurati su riferimenti scritti a parte |
@@ -33,6 +35,7 @@ Il lavoro è diviso in due metà con la stessa forma: ognuno ha portato una fami
 | Formati | documenti e presentazioni | fogli di calcolo |
 | Convertitori | adattatori per Docling, Pandoc e MarkItDown; LibreOffice per i formati vecchi | convertitore dei fogli su calamine |
 | Infrastruttura | router, pool di worker, controlli, scrittura atomica | scansione, registro, log, resoconto, riga di comando, pagina web |
+| Immagini | estrazione dai documenti, fase di lettura con il modello e controllo con l'OCR | immagini nel registro, nel comando e nella pagina web; immagini dei fogli; riferimento e misura |
 | Valutazione | riferimenti e metriche per documenti e presentazioni; scalabilità; prova su oltre 100.000 file | riferimenti e metriche per i fogli; prova d'integrazione su 1.000 file |
 
 ## I dati
@@ -41,4 +44,4 @@ Tutti i file vengono da corpora pubblici: GovDocs1 (documenti da siti governativ
 
 ## Come è fatta la relazione
 
-Il capitolo 1, di Michele, tratta documenti e presentazioni: i tool, il router, i worker, la fedeltà e le prestazioni, compresa la prova su oltre 100.000 file. Il capitolo 2, di Antonio, tratta i fogli di calcolo e quello che sta intorno ai convertitori: scansione, registro, log, riga di comando, la pagina web e la prova d'integrazione. Le conclusioni riprendono le cinque richieste una per una. Ogni numero ha accanto, nel repository, il comando per rifare la misura.
+Il capitolo 1, di Michele, tratta documenti e presentazioni: i tool, il router, i worker, la fedeltà e le prestazioni, compresa la prova su oltre 100.000 file. Il capitolo 2, di Antonio, tratta i fogli di calcolo e quello che sta intorno ai convertitori: scansione, registro, log, riga di comando, la pagina web, la prova d'integrazione e la misura della lettura delle immagini. Le conclusioni riprendono le cinque richieste una per una. Ogni numero ha accanto, nel repository, il comando per rifare la misura.

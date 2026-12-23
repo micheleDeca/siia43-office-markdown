@@ -31,7 +31,7 @@ La consegna del prof è in [`docs/consegna-del-prof.txt`](docs/consegna-del-prof
 | .xlsx, .xls, .ods | il convertitore dei fogli, poi MarkItDown e Docling |
 | .xlsb | LibreOffice in .xlsx, poi il convertitore dei fogli |
 
-PDF, immagini e altri file non si convertono: si contano come «saltati» nel resoconto.
+PDF, immagini e altri file non si convertono: si contano come «saltati» nel resoconto. Le immagini dentro i documenti invece si salvano in `USCITA/_immagini/` e, con una GPU, un modello le legge: quelle di solo testo diventano testo nel Markdown (vedi [`siia43/README.md`](siia43/README.md), «Immagini»).
 
 ## Installazione
 
@@ -47,6 +47,7 @@ sudo apt install libreoffice-core libreoffice-writer libreoffice-calc libreoffic
 
 ```
 .venv/bin/python -m siia43.cli run INGRESSO USCITA --workers 8     # converte; rilanciato, riprende
+.venv/bin/python -m siia43.cli images USCITA --gpu 0              # legge le immagini (serve SIIA43_GPU_PYTHON)
 .venv/bin/python -m siia43.cli report USCITA                       # resoconto
 .venv/bin/python -m siia43.web                                     # pagina web per provarla
 ```
@@ -60,13 +61,14 @@ In `USCITA` ci sono i `.md` e la cartella `_siia43/` con registro, log e resocon
 | Tutte le prove automatiche | `.venv/bin/python -m pytest -q siia43/tests` |
 | Fedeltà su documenti e presentazioni | `.venv/bin/python -m siia43.eval.documents.bench …` (vedi `RISULTATI.md` dei documenti) |
 | Fedeltà sui fogli | `.venv/bin/python -m siia43.eval.sheets.bench …` (vedi `RISULTATI.md` dei fogli) |
+| Lettura delle immagini | `$SIIA43_GPU_PYTHON -m siia43.eval.images.bench leggi MODELLO`, poi `.venv/bin/python -m siia43.eval.images.bench misura` (vedi [`siia43/eval/images/RISULTATI.md`](siia43/eval/images/RISULTATI.md)) |
 | Scaricare i corpora pubblici | `python -I siia43/eval/scarica_corpora.py corpora` (fonti in [`corpora/LEGGIMI.md`](corpora/LEGGIMI.md)) |
 | Prova su oltre 100.000 file | `.venv/bin/python -m siia43.eval.prova_grande corpora prova-100k/principale --workers 64` |
 | Relazione | `cd report && latexmk -pdf main.tex`; le figure si rifanno con gli script in `report/figures/src` |
 
 I corpora (109 GB) e i risultati della prova grande non sono nel repository: si scaricano e si rifanno con i comandi sopra.
 
-Non sono pubblicati nemmeno i Markdown di riferimento dei 120 file veri (60 documenti e presentazioni, 60 fogli): trascrivono documenti reali e contengono nomi e indirizzi email di persone. Nel repository ci sono la guida con cui sono stati scritti e l'elenco dei file, presi da corpora pubblici; i riferimenti si possono chiedere agli autori.
+Non sono pubblicati nemmeno i Markdown di riferimento dei 120 file veri (60 documenti e presentazioni, 60 fogli): trascrivono documenti reali e contengono nomi e indirizzi email di persone. Nel repository ci sono la guida con cui sono stati scritti e l'elenco dei file, presi da corpora pubblici; i riferimenti si possono chiedere agli autori. Lo stesso vale per le copie e le trascrizioni delle 420 immagini di riferimento.
 
 ## Struttura
 
@@ -83,6 +85,7 @@ siia43/                  il codice
 report/                  la relazione in LaTeX, con figure e script delle figure
 riferimento-documenti/   guida per scrivere i riferimenti, elenco dei 60 documenti e presentazioni, esito del controllo
 riferimento-fogli/       guida e elenco dei 60 fogli
+riferimento-immagini/    guida e elenco delle 420 immagini di riferimento
 prove-preliminari/       le prove sui tool fatte per la proposta
 corpora/LEGGIMI.md       da dove vengono i corpora e come scaricarli
 docs/                    consegna, proposta, divisione dei compiti, note di lavoro tra noi due
@@ -92,6 +95,6 @@ docs/                    consegna, proposta, divisione dei compiti, note di lavo
 
 La divisione è in [`docs/divisione-dei-compiti.md`](docs/divisione-dei-compiti.md).
 
-- **Antonio:** convertitore dei fogli, scansione, registro, log, resoconto, riga di comando, pagina web, valutazione dei fogli, capitolo 2 della relazione.
+- **Antonio:** convertitore dei fogli, scansione, registro, log, resoconto, riga di comando, pagina web, valutazione dei fogli, capitolo 2 della relazione; per le immagini: registro, riga di comando, pagina web, immagini nei fogli, insieme di riferimento e misura.
 - **Michele:** adattatori di Docling, Pandoc e MarkItDown, router, worker, LibreOffice, controlli, scrittura atomica, valutazione di documenti e presentazioni, prova su oltre 100.000 file, capitolo 1 della relazione.
 - **Insieme:** proposta, contratti tra le due metà, introduzione e conclusioni.

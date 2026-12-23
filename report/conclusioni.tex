@@ -57,6 +57,10 @@ tutti e tre i tool convertono senza errori, ci mette 20 secondi contro i 308 di 
   per correggere le regole, l'altra solo per misurare. Le regole rendono molto meno sulla seconda metà che
   sulla prima, ed è il numero della seconda quello da citare.
 \item
+  \textbf{Prima di comprare velocità, guardare dove si aspetta.} La lettura delle immagini andava a 2,4 al
+  secondo; non serviva una GPU in più, bastava dare al modello gruppi più grandi, e la stessa fase è passata a
+  10-12 immagini al secondo.
+\item
   \textbf{Le prove di interruzione trovano errori veri.} Il campo ``nome del file'' dei .doc, aggiornato da
   LibreOffice a ogni conversione, lo ha trovato il confronto byte per byte dopo un kill -9.
 \end{itemize}
@@ -78,8 +82,11 @@ tutti e tre i tool convertono senza errori, ci mette 20 secondi contro i 308 di 
   \textbf{Titoli dalla formattazione.} I titoli solo sottolineati o solo più grandi si recuperano solo
   leggendo la formattazione dal file, non dal Markdown dei tool.
 \item
-  \textbf{Immagini.} Del testo dentro le immagini oggi resta solo un segnaposto; servirebbe un passaggio di
-  riconoscimento del testo.
+  \textbf{Immagini.} Le immagini ora si salvano e un modello le legge: su 420 immagini di riferimento il
+  modello da 8 miliardi riconosce quasi nove immagini di testo su dieci e, quando trascrive, sbaglia il 5\%
+  dei caratteri. Restano da fare le tabelle, che escono spesso appiattite in righe, le formule, che il
+  controllo con l'OCR scarta, e un riferimento con più immagini di testo. La lettura delle immagini del corpus
+  grande, 6-8 ore su una GPU, non l'abbiamo ancora fatta.
 \item
   \textbf{Casi rari.} I fogli con collegamenti esterni rotti o con codifiche insolite, le date automatiche che
   LibreOffice ricalcola all'apertura, e gli .odp che perdono un quarto delle parole.

@@ -81,6 +81,12 @@ table.grid td.m { background: #fff7e0; }
 .msg { position: fixed; right: 18px; bottom: 18px; background: var(--navy); color: white; padding: 10px 14px; border-radius: 8px; max-width: 440px; display: none; }
 .msg.bad { background: var(--bad); }
 .empty { color: var(--muted); padding: 40px; text-align: center; }
+.imgs { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 12px; max-height: 620px; overflow: auto; }
+.imgs .una { border: 1px solid var(--line); border-radius: 6px; padding: 10px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.imgs .foto { height: 170px; display: flex; align-items: center; justify-content: center; background: #f0f3f6; border-radius: 4px; }
+.imgs img { max-width: 100%; max-height: 170px; }
+.imgs pre { margin: 0; max-height: 190px; overflow: auto; white-space: pre-wrap; word-break: break-word; font-size: 12px; background: #fafbfc; border: 1px solid var(--line); border-radius: 4px; padding: 7px; }
+.md img { max-width: 100%; max-height: 420px; }
 .help { color: var(--muted); font-size: 13px; margin: 6px 0 0; }
 </style>
 </head>
@@ -132,6 +138,12 @@ table.grid td.m { background: #fff7e0; }
       <button class="danger" id="p-uccidi" title="Come kill -9 o la macchina che si spegne: alla ripresa il registro rimette in coda i file in lavorazione.">Interrompi di colpo (kill -9)</button>
       <span id="p-aggiungi" hidden><label><button type="button" id="p-b-file">Aggiungi file</button><input type="file" id="p-i-file" multiple hidden></label></span>
     </div>
+    <div class="row" id="p-imm" style="margin-top:10px" hidden>
+      <button id="p-leggi">Leggi le immagini</button>
+      <label>Modello <select id="p-modello"><option value="">predefinito</option><option>Qwen/Qwen3-VL-2B-Instruct</option><option>Qwen/Qwen3-VL-4B-Instruct</option><option>Qwen/Qwen3-VL-8B-Instruct</option></select></label>
+      <label>GPU <input id="p-gpu" value="0" size="4"></label>
+      <span id="p-imm-stato" class="muted small"></span>
+    </div>
     <div class="chips" id="p-chips"></div>
     <div class="bar" id="p-bar"></div>
     <pre class="cli" id="p-cli"></pre>
@@ -153,9 +165,10 @@ table.grid td.m { background: #fff7e0; }
     <div class="meta" id="d-meta"></div>
     <div id="d-err"></div>
     <details id="d-tentativi-box"><summary>Tentativi dal log</summary><div class="scroll"><table class="list" id="d-tentativi"></table></div></details>
-    <div class="tabs" style="margin-top:12px"><button class="on" data-t="reso">Markdown reso</button><button data-t="testo">Markdown come testo</button><button data-t="celle" id="d-tab-celle">Celle originali</button></div>
+    <div class="tabs" style="margin-top:12px"><button class="on" data-t="reso">Markdown reso</button><button data-t="testo">Markdown come testo</button><button data-t="immagini" id="d-tab-imm">Immagini</button><button data-t="celle" id="d-tab-celle">Celle originali</button></div>
     <div data-p="reso"><div class="md" id="d-reso"></div></div>
     <div data-p="testo" hidden><pre class="raw" id="d-testo"></pre></div>
+    <div data-p="immagini" hidden><div class="imgs" id="d-imm"></div></div>
     <div data-p="celle" hidden><div id="d-celle"></div></div>
   </div>
 </template>
@@ -275,6 +288,10 @@ async function apri(id) {
     try { await api("POST", `/api/prove/${id}/avvia`, {worker: $("p-worker").value, limite: $("p-limite").value}); avviso("conversione avviata"); aggiorna(); }
     catch (e) { avviso(e.message, true); }
   };
+  $("p-leggi").onclick = async () => {
+    try { await api("POST", `/api/prove/${id}/immagini`, {modello: $("p-modello").value, gpu: $("p-gpu").value.trim()}); avviso("lettura delle immagini avviata"); aggiorna(); }
+    catch (e) { avviso(e.message, true); }
+  };
   $("p-ferma").onclick = () => api("POST", `/api/prove/${id}/ferma`).then(() => avviso("arresto ordinato chiesto")).catch(e => avviso(e.message, true));
   $("p-uccidi").onclick = () => api("POST", `/api/prove/${id}/uccidi`).then(() => avviso("kill -9 inviato: premi Avvia per vedere la ripresa")).catch(e => avviso(e.message, true));
   $("p-elimina").onclick = async () => {
@@ -306,11 +323,20 @@ async function aggiorna() {
   $("p-nome").textContent = s.nome;
   $("p-percorsi").textContent = `ingresso ${s.ingresso}\nuscita   ${s.uscita}`;
   $("p-percorsi").style.whiteSpace = "pre";
-  $("p-corso").replaceChildren(s.in_corso ? el("span", {}, el("span", {class: "dot"}), "conversione in corso") :
+  $("p-corso").replaceChildren(s.in_corso ? el("span", {}, el("span", {class: "dot"}), "in corso") :
     (s.caricati ? `${s.file_caricati} file caricati` : ""));
   $("p-avvia").disabled = s.in_corso; $("p-ferma").disabled = !s.in_corso; $("p-uccidi").disabled = !s.in_corso;
   $("p-avvia").textContent = s.esecuzioni.length ? "Riprendi o rifai" : "Avvia";
   $("p-avvia").title = s.esecuzioni.length ? "Rilancia la stessa conversione: i file già convertiti non si rifanno, quelli cambiati sì" : "";
+  const im = s.immagini;
+  $("p-imm").hidden = !im.images;
+  if (im.images) {
+    const st = im.statuses, k = im.kinds, restano = st.todo + st.failed + st.in_progress;
+    $("p-leggi").disabled = s.in_corso || !s.gpu || !restano;
+    $("p-leggi").title = s.gpu ? "Un modello trascrive le immagini che sono testo; le altre restano immagini" : "Qui non c'è un ambiente con le GPU (variabile SIIA43_GPU_PYTHON)";
+    $("p-imm-stato").textContent = `${im.images} immagini in ${im.files} file: ${k.testo || 0} trascritte, ${k.immagine || 0} rimaste immagini, ${k.decorativa || 0} decorative, ${restano} da leggere, ${st.quarantined} in quarantena`
+      + (s.gpu ? "" : " · senza GPU non si leggono");
+  }
   $("p-aggiungi").hidden = !s.caricati || s.in_corso;
   const c = s.conteggi, chips = $("p-chips"); chips.replaceChildren();
   const tutti = Object.values(c).reduce((a, b) => a + b, 0);
@@ -324,7 +350,7 @@ async function aggiorna() {
   if (giu) cli.scrollTop = cli.scrollHeight;
   const tipi = $("p-tipi"); tipi.replaceChildren(el("tr", {}, el("th", {text: "Tipo"}), ...Object.keys(STATI).filter(k => k !== "skipped").map(k => el("th", {text: STATI[k]}))));
   for (const [t, v] of Object.entries(s.tipi)) tipi.append(el("tr", {}, el("td", {text: t}), ...Object.keys(STATI).filter(k => k !== "skipped").map(k => el("td", {class: "num", text: v[k] || ""}))));
-  const cambiato = !prima || JSON.stringify(prima.conteggi) !== JSON.stringify(s.conteggi) || prima.in_corso !== s.in_corso;
+  const cambiato = !prima || JSON.stringify([prima.conteggi, prima.immagini]) !== JSON.stringify([s.conteggi, s.immagini]) || prima.in_corso !== s.in_corso;
   if (cambiato) { righe(); if (prima && prima.in_corso !== s.in_corso) elenco(); }
   if (cambiato && fileSel && prima && prima.in_corso) dettaglio(fileSel, true);
   timer = setTimeout(aggiorna, s.in_corso ? 1000 : 5000);
@@ -369,12 +395,28 @@ async function dettaglio(fid, piano = false) {
   if (d.html != null) reso.innerHTML = d.html + (d.tagliato ? "<p><em>Mostrati i primi 2 MB: il resto è nel file.</em></p>" : "");
   else reso.replaceChildren(el("p", {class: "muted", text: d.status === "skipped" ? "Non è un documento d'ufficio: la pipeline lo registra e non lo apre." : "Nessun Markdown per questo file."}));
   $("d-testo").textContent = d.markdown ?? "";
+  $("d-tab-imm").hidden = !d.immagini.length;
+  $("d-tab-imm").textContent = `Immagini (${d.immagini.length})`;
+  $("d-imm").replaceChildren(...d.immagini.map(immagine));
   $("d-tab-celle").hidden = !d.foglio;
   $("d-celle").replaceChildren(el("p", {class: "muted", text: "Si leggono quando apri la scheda."}));
   $("d-celle").dataset.fid = fid;
   const sch = box.querySelector(".tabs button.on");
+  if (sch && sch.dataset.t === "immagini" && !d.immagini.length) box.querySelectorAll(".tabs button")[0].click();
   if (sch && sch.dataset.t === "celle") { if (d.foglio) celle(); else box.querySelector(".tabs button").click(); }
   if (!piano) box.scrollIntoView({behavior: "smooth", block: "start"});
+}
+
+const TIPI = {testo: "trascritta", immagine: "rimasta immagine", decorativa: "decorativa"};
+function immagine(i) {
+  const url = `/api/prove/${corrente}/immagine/${i.nome}`;
+  const foto = i.visibile ? el("a", {href: url, target: "_blank", class: "foto"}, el("img", {src: url, loading: "lazy", alt: ""}))
+    : el("div", {class: "foto muted small", text: `disegno .${i.ext}: si vede dopo la lettura`});
+  const note = [`.${i.ext}`, i.width ? `${i.width}×${i.height}` : "", i.usi > 1 ? `in ${i.usi} file` : "", i.model ? i.model.split("/").pop() : "",
+                i.ocr_agreement != null ? `parole ritrovate dall'OCR ${num(100 * i.ocr_agreement, 0)}%` : ""].filter(Boolean).join(" · ");
+  const stato = i.status === "done" ? TIPI[i.kind] : i.status === "todo" ? "da leggere" : STATI[i.status] || i.status;
+  return el("div", {class: "una"}, foto, el("div", {}, el("span", {class: "st st-" + i.status, text: stato}), " ", el("span", {class: "muted small", text: note})),
+    i.text ? el("pre", {text: i.text}) : "", i.error ? el("div", {class: "err small", text: `${i.error_class || ""}: ${i.error}`}) : "");
 }
 
 function colonna(i) { let s = ""; i++; while (i) { const r = (i - 1) % 26; s = String.fromCharCode(65 + r) + s; i = Math.floor((i - 1) / 26); } return s; }

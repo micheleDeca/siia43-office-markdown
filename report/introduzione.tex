@@ -33,6 +33,10 @@ perché nessuno dei tool ne ricostruisce la struttura. Il router sceglie il conv
 al contenuto: per esempio un .docx con note a piè di pagina va a Pandoc, l'unico che tiene i richiami al loro
 posto.
 
+Le immagini dentro i documenti si salvano a parte, una volta sola anche se compaiono in molti file, e nel
+Markdown resta un link. Una seconda fase, separata dalla conversione, le fa leggere a un modello su GPU: se
+un'immagine è solo testo, il testo prende il posto del link.
+
 {\def\LTcaptype{none} % do not increment counter
 \begin{center}\small
 \begin{tabular}{@{}
@@ -89,6 +93,8 @@ Convertitori & adattatori per Docling, Pandoc e MarkItDown; LibreOffice per i fo
 dei fogli su calamine \\
 Infrastruttura & router, pool di worker, controlli, scrittura atomica & scansione, registro, log, resoconto,
 riga di comando, pagina web \\
+Immagini & estrazione dai documenti, fase di lettura con il modello e controllo con l'OCR & immagini nel
+registro, nel comando e nella pagina web; immagini dei fogli; riferimento e misura \\
 Valutazione & riferimenti e metriche per documenti e presentazioni; scalabilità; prova su oltre 100.000 file &
 riferimenti e metriche per i fogli; prova d'integrazione su 1.000 file \\
 \bottomrule\noalign{}
@@ -110,6 +116,6 @@ file, così il corpus si può ricostruire identico.
 
 Il capitolo 1, di Michele, tratta documenti e presentazioni: i tool, il router, i worker, la fedeltà e le
 prestazioni, compresa la prova su oltre 100.000 file. Il capitolo 2, di Antonio, tratta i fogli di calcolo e
-quello che sta intorno ai convertitori: scansione, registro, log, riga di comando, la pagina web e la prova
-d'integrazione. Le conclusioni riprendono le cinque richieste una per una. Ogni numero ha accanto, nel
-repository, il comando per rifare la misura.
+quello che sta intorno ai convertitori: scansione, registro, log, riga di comando, la pagina web, la prova
+d'integrazione e la misura della lettura delle immagini. Le conclusioni riprendono le cinque richieste una per
+una. Ogni numero ha accanto, nel repository, il comando per rifare la misura.

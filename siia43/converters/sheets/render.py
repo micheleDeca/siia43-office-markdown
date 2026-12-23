@@ -9,6 +9,7 @@ import html
 import re
 from typing import Literal
 
+from siia43.converters.documents import images
 from siia43.converters.sheets.layout import Grid, Table, Text, analyse
 from siia43.converters.sheets.reader import Sheet
 from siia43.converters.sheets.values import a1, fmt
@@ -27,15 +28,20 @@ def render_sheet(sheet: Sheet, mode: Mode = "flat", chunk_rows: int = 200,
         out.append("_Foglio nascosto._")
     if sheet.other:
         out.append(f"_Foglio {sheet.other}: nessuna cella di dati._")
+        out.extend(images.token(p.picture, p.alt) for p in sheet.pictures)
         return "\n\n".join(out), warnings
     grid, items = analyse(sheet)
-    if not items:
+    if not items and not sheet.pictures:
         out.append("_Foglio vuoto._")
+    waiting = list(sheet.pictures)             # in ordine di riga, come items: ognuna prima di ciò che le sta sotto
     for item in items:
+        while waiting and waiting[0].row < item.r0 + grid.top:
+            out.append(images.token(waiting[0].picture, waiting.pop(0).alt))
         if isinstance(item, Text):
             out.extend(_paragraph(line) for line in item.lines)
         elif item.body or item.header:
             out.append(_table(grid, item, mode, chunk_rows, max_rows, sheet.name, warnings))
+    out.extend(images.token(p.picture, p.alt) for p in waiting)
     return "\n\n".join(out), warnings
 
 

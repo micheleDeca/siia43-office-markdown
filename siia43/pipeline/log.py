@@ -5,6 +5,7 @@ Eventi:
     recover, scan        ripresa dopo un'interruzione e scansione della cartella
     attempt              un tentativo di un convertitore su un file (dal WorkerPool, anche fallito)
     outcome              l'esito finale di un file (dal registro)
+    image                l'esito della lettura di un'immagine (dal registro, nella fase immagini)
     signal               arrivato un segnale di arresto
 """
 import json
@@ -15,7 +16,7 @@ from dataclasses import asdict, is_dataclass
 from pathlib import Path
 from typing import Any
 
-from siia43.contracts import Outcome
+from siia43.contracts import ImageOutcome, Outcome
 
 
 class JsonLog:
@@ -42,7 +43,13 @@ class JsonLog:
 
     def outcome(self, outcome: Outcome, path: str) -> None:
         """Il gancio on_outcome del registro."""
-        self.write("outcome", path=path, **asdict(outcome))
+        fields = asdict(outcome)
+        fields["images"] = [f"{p.sha256}.{p.ext}" for p in outcome.images]      # i nomi bastano, come in attempt
+        self.write("outcome", path=path, **fields)
+
+    def image(self, outcome: ImageOutcome) -> None:
+        """Il gancio on_outcome della coda delle immagini."""
+        self.write("image", **asdict(outcome))
 
     def close(self) -> None:
         with self._lock:

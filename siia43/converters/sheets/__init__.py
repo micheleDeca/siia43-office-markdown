@@ -4,6 +4,8 @@ Perché non un convertitore generico: MarkItDown, Docling e Pandoc caricano tutt
 librerie lente, perdono le celle unite o le intestazioni, e su un foglio di 50.000 righe
 impiegano da decine a centinaia di volte di più (vedi prove-preliminari/rerun/RISULTATI.md).
 
+Le immagini inserite nei fogli finiscono nel Markdown come link, alla loro riga (vedi pictures.py).
+
 Opzioni (in config/routing.yaml, sotto converters.sheets.options):
 - tables: "flat" (predefinito) o "html" per tenere le celle unite con rowspan e colspan;
 - chunk_rows: righe per parte; ogni parte ripete l'intestazione (0 = nessuna divisione);
@@ -39,4 +41,6 @@ class SheetsConverter:
             text, more = render_sheet(sheet, self.tables, self.chunk_rows, self.max_rows)
             sections.append(text)
             warnings.extend(more)
-        return Result("\n\n".join(sections) + "\n" if sections else "", self.name, warnings)
+        pictures = {p.picture.sha256: p.picture for sheet in workbook.sheets if self.hidden or not sheet.hidden
+                    for p in sheet.pictures}
+        return Result("\n\n".join(sections) + "\n" if sections else "", self.name, warnings, list(pictures.values()))

@@ -39,6 +39,20 @@ Altre opzioni:
 - `--scratch`: dove vanno le copie di lavoro, di norma `/tmp`. Conviene un disco locale.
 - `--limit`: converte al massimo tanti file e poi si ferma.
 
+## Immagini
+
+`run` salva le immagini dei documenti, una volta sola per impronta, in `USCITA/_immagini/` e nel Markdown mette i link; le immagini dei fogli di calcolo stanno alla loro riga. Le icone sotto i 64 pixel per lato spariscono. Poi, se c'è una GPU:
+
+```
+SIIA43_GPU_PYTHON=/percorso/venv-gpu/bin/python python -m siia43.cli images USCITA --gpu 0
+```
+
+- Un modello che legge le immagini (di norma Qwen3-VL-4B, con vLLM) dice se un'immagine è testo o figura. Il testo prende il posto dell'immagine nel Markdown, tra due commenti HTML che citano il file. Per una figura le parole che si vedono vanno nel testo alternativo del link.
+- Una trascrizione vale solo se RapidOCR ritrova almeno il 60% delle sue parole (`--ocr-threshold`); altrimenti l'immagine resta un'immagine. È il controllo contro il testo inventato.
+- Lo stato sta nel registro, come per i file: rilanciato, il comando riprende; Ctrl-C finisce i gruppi in corso, un secondo Ctrl-C interrompe subito. Un'immagine che fallisce tre volte (`--max-attempts`) va in quarantena.
+- Il modello gira in un ambiente Python a parte, con vLLM, indicato da `--gpu-python` o da `SIIA43_GPU_PYTHON`. `--model` cambia modello, `--gpu 0,1` usa più GPU.
+- Il resoconto ha una sezione "Immagini"; la pagina web ha il pulsante "Leggi le immagini" e, per ogni file, le sue immagini con il tipo e la trascrizione.
+
 ## Interfaccia web
 
 ```
@@ -71,6 +85,7 @@ config/routing.yaml         regole del router
 pipeline/
   scan.py                   tipo reale dai primi byte, impronta, file nuovi e cambiati
   registry.py               registro SQLite: ripresa, tentativi, quarantena, doppioni
+  image_queue.py            le immagini nel registro: stati, ripresa, tentativi, file che le contengono
   log.py, report.py         log JSON e resoconto
   router.py                 dal formato e dal contenuto ai tentativi da fare
   workers.py, worker.py     pool di processi: tempi, memoria, riciclo, riserve
@@ -78,9 +93,11 @@ pipeline/
   checks.py, output.py      controlli sull'uscita, scrittura atomica
 converters/
   documents/                adattatori per Docling, Pandoc e MarkItDown
-  sheets/                   convertitore dei fogli di calcolo
+  sheets/                   convertitore dei fogli di calcolo (pictures.py: le immagini nei fogli)
+images/                     la fase immagini: modello sulla GPU, controllo con l'OCR, riscrittura dei Markdown
 eval/
   documents/, sheets/       benchmark, metriche e RISULTATI.md
+  images/                   campione delle immagini di riferimento, metriche e RISULTATI.md
 tests/                      pytest; fakes.py contiene i convertitori finti
 ```
 

@@ -10,7 +10,10 @@ worker, router, LibreOffice e riserve sono quelli veri. La pagina legge il regis
   - i conteggi per stato in diretta e le ultime righe della riga di comando;
   - per ogni file: tipo, stato, convertitore, tempo, memoria, errori, i tentativi presi dal log, il
     Markdown (reso e come testo) e, per i fogli di calcolo, le celle originali;
+  - per ogni file, le sue immagini con il tipo e la trascrizione;
   - il resoconto.
+La lettura delle immagini (python -m siia43.cli images) si lancia da qui se c'è un ambiente con le GPU, indicato
+nella variabile SIIA43_GPU_PYTHON.
 La conversione si può fermare come con Ctrl-C, interrompere di colpo come con kill -9, e riprendere:
 è il modo più rapido per vedere la ripresa.
 
@@ -40,7 +43,8 @@ from urllib.parse import parse_qs, quote, urlparse
 
 from markdown_it import MarkdownIt
 
-from siia43.cli import STATE
+from siia43.cli import GPU_PYTHON, STATE, gpu_python
+from siia43.pipeline import image_queue
 from siia43.pipeline import report as report_module
 from siia43.pipeline.registry import STATUSES
 
@@ -52,6 +56,10 @@ COLUMNS = ("id", "path", "kind", "status", "tool", "output", "seconds", "peak_mb
            "attempt", "interrupts", "primary_id", "size")
 _MD = MarkdownIt("commonmark", {"html": False}).enable("table")
 _ID = re.compile(r"\d{3,6}")
+_MODEL = re.compile(r"[\w.-]+/[\w.-]+")               # un nome di Hugging Face
+_COMMENT = re.compile(r"^<!--.*?-->[ \t]*$", re.M)      # i segni che la pipeline lascia per le macchine: resi non si vedono
+_IMAGE_SRC = re.compile(r'src="(?:\.\./)*' + image_queue.IMAGES_DIR + r'/([0-9a-f]{64}\.\w{2,5})"')
+IMAGE_TYPES = {"png": "image/png", "jpg": "image/jpeg", "gif": "image/gif", "bmp": "image/bmp", "webp": "image/webp"}
 
 # Le celle di un foglio, lette in un processo a parte: il file non è fidato e calamine può andare in panico.
 _CELLS = r"""
@@ -105,8 +113,10 @@ def relative(path: str) -> PurePosixPath:
     return PurePosixPath(*parts)
 
 
-def render(markdown: str) -> str:
-    return _MD.render(markdown)
+def render(markdown: str, images: str = "") -> str:
+    """Il Markdown in HTML. images: l'indirizzo da cui la pagina prende le immagini, che nel file sono relative."""
+    html = _MD.render(_COMMENT.sub("", markdown))
+    return _IMAGE_SRC.sub(lambda m: f'src="{images}/{m[1]}" loading="lazy"', html) if images else html
 
 
 def _alive_cli(pid: int) -> bool:
@@ -220,13 +230,25 @@ class Prove:
 
     def start(self, pid: str, workers: int, limit: int | None) -> None:
         info = self.info(pid)
+        self._launch(pid, ["run", info["ingresso"], info["uscita"],
+                           "--workers", str(max(1, min(workers, os.cpu_count() or 1))),
+                           *(["--limit", str(limit)] if limit else [])])
+
+    def read_images(self, pid: str, model: str | None = None, gpu: str = "0", limit: int | None = None) -> None:
+        """La fase immagini, sulle immagini trovate dalla conversione."""
+        info = self.info(pid)
+        if gpu_python() is None:
+            raise Errore(f"qui non c'è un ambiente con le GPU: va indicato all'avvio nella variabile {GPU_PYTHON}")
+        if not (self._state(info) / "registry.sqlite").exists():
+            raise Errore("prima serve la conversione")
+        self._launch(pid, ["images", info["uscita"], "--gpu", gpu, *(["--model", model] if model else []),
+                           *(["--limit", str(limit)] if limit else [])])
+
+    def _launch(self, pid: str, arguments: list[str]) -> None:
         with self._lock:
             if self.running(pid):
-                raise Errore("la conversione è già in corso", HTTPStatus.CONFLICT)
-            command = [sys.executable, "-m", "siia43.cli", "run", info["ingresso"], info["uscita"],
-                       "--workers", str(max(1, min(workers, os.cpu_count() or 1)))]
-            if limit:
-                command += ["--limit", str(limit)]
+                raise Errore("c'è già un comando in corso su questa prova", HTTPStatus.CONFLICT)
+            command = [sys.executable, "-m", "siia43.cli", *arguments]
             log = open(self._dir(pid) / "comandi.log", "a", encoding="utf-8")
             log.write(f"\n$ python {' '.join(command[1:])}\n")
             log.flush()
@@ -260,7 +282,7 @@ class Prove:
 
     def status(self, pid: str) -> dict:
         info = self.info(pid)
-        counts, kinds, runs = dict.fromkeys(STATUSES, 0), {}, []
+        counts, kinds, runs, images = dict.fromkeys(STATUSES, 0), {}, [], {"images": 0}
         db = self._db(info)
         if db is not None:
             with db:
@@ -269,13 +291,15 @@ class Prove:
                                                   "WHERE status != 'skipped' GROUP BY 1, 2"):
                     kinds.setdefault(kind, {})[status] = n
                 runs = [dict(r) for r in db.execute("SELECT id, started, ended, stopped FROM runs ORDER BY id DESC LIMIT 8")]
+                images = image_queue.summary(db)
             db.close()
         files = 0
         if info["caricati"]:
             files = sum(1 for p in Path(info["ingresso"]).rglob("*") if p.is_file() and not p.name.startswith("."))
         return {**info, "in_corso": self.running(pid), "conteggi": counts, "tipi": kinds, "esecuzioni": runs,
                 "file_caricati": files, "righe": _tail(self._dir(pid) / "comandi.log"),
-                "resoconto": (self._state(info) / "report.md").exists()}
+                "resoconto": (self._state(info) / "report.md").exists(), "immagini": images,
+                "gpu": gpu_python() is not None}
 
     def files(self, pid: str, status: str | None, query: str | None, offset: int = 0, limit: int = 300) -> dict:
         db = self._db(self.info(pid))
@@ -327,9 +351,35 @@ class Prove:
         primary = None
         if row["primary_id"]:
             primary = self._row(pid, row["primary_id"])[1]["path"]
-        return {**row, "markdown": markdown, "html": render(markdown) if markdown is not None else None,
+        html = render(markdown, f"/api/prove/{pid}/immagine") if markdown is not None else None
+        return {**row, "markdown": markdown, "html": html, "immagini": self.images(info, fid),
                 "tagliato": cut, "originale_di": primary, "tentativi": self.attempts(info, row["path"]),
                 "foglio": row["kind"] in SHEETS}
+
+    def images(self, info: dict, fid: int, most: int = 300) -> list[dict]:
+        """Le immagini di un file, nell'ordine in cui la conversione le ha trovate."""
+        db = self._db(info)
+        with db:
+            rows = [] if not image_queue.has_tables(db) else [dict(r) for r in db.execute(
+                "SELECT i.sha256 || '.' || i.ext AS nome, i.ext, width, height, status, kind, text, model, seconds,"
+                " ocr_agreement, attempt, error_class, error,"
+                " (SELECT COUNT(*) FROM file_images x WHERE x.sha256 = i.sha256) AS usi"
+                " FROM file_images l JOIN images i ON i.sha256 = l.sha256 WHERE l.file_id = ? ORDER BY l.position LIMIT ?",
+                (fid, most))]
+        db.close()
+        folder = Path(info["uscita"]) / image_queue.IMAGES_DIR
+        for r in rows:                                   # EMF, WMF e TIFF il browser non li sa mostrare
+            r["visibile"] = r["ext"] in IMAGE_TYPES or (folder / f"{r['nome'].split('.')[0]}.png").is_file()
+        return rows
+
+    def image_file(self, pid: str, name: str) -> tuple[str, bytes]:
+        """(tipo, byte) di un'immagine; dei disegni EMF e WMF il PNG fatto dalla fase immagini, se c'è già."""
+        folder = Path(self.info(pid)["uscita"]) / image_queue.IMAGES_DIR
+        sha, _, ext = name.partition(".")
+        path = folder / (f"{sha}.{ext}" if ext in IMAGE_TYPES else f"{sha}.png")
+        if path.is_symlink() or not path.is_file():
+            raise Errore("immagine non disponibile", HTTPStatus.NOT_FOUND)
+        return IMAGE_TYPES[path.suffix[1:]], path.read_bytes()
 
     def attempts(self, info: dict, path: str, most: int = 60) -> list[dict]:
         """Tentativi ed esiti di un file, dal log: quale convertitore, com'è andata, quanto ci ha messo."""
@@ -420,7 +470,8 @@ def token(base: Path) -> str:
 
 
 def make_handler(prove: Prove, code: str, page: bytes, hosts: set[str]):
-    routes = re.compile(r"/api/prove(?:/(\d+)(?:/(carica|avvia|ferma|uccidi|resoconto|file)(?:/(\d+)(?:/(celle|md))?)?)?)?")
+    routes = re.compile(r"/api/prove(?:/(\d+)(?:/(carica|avvia|immagini|ferma|uccidi|resoconto|file)(?:/(\d+)(?:/(celle|md))?)?)?)?")
+    image_route = re.compile(r"/api/prove/(\d+)/immagine/([0-9a-f]{64}\.\w{2,5})")
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "siia43"
@@ -472,6 +523,9 @@ def make_handler(prove: Prove, code: str, page: bytes, hosts: set[str]):
                 return self._json({"errore": "accesso negato"}, 403)
             if method != "GET" and self.headers.get("X-Siia43") != "1":      # niente richieste da altri siti
                 return self._json({"errore": "richiesta senza intestazione"}, 403)
+            if method == "GET" and (match := image_route.fullmatch(url.path)):
+                kind, data = prove.image_file(*match.groups())
+                return self._send(200, data, kind)
             match = routes.fullmatch(url.path)
             if not match:
                 return self._json({"errore": "indirizzo sconosciuto"}, 404)
@@ -495,6 +549,13 @@ def make_handler(prove: Prove, code: str, page: bytes, hosts: set[str]):
                 body = self._body()
                 limit = int(body["limite"]) if body.get("limite") else None
                 prove.start(pid, int(body.get("worker") or 4), limit)
+                return self._json({"ok": True})
+            if route == ("POST", "immagini", None):
+                body = self._body()
+                model, gpu = str(body.get("modello") or ""), str(body.get("gpu") or "0")
+                if (model and not _MODEL.fullmatch(model)) or not re.fullmatch(r"\d+(,\d+)*", gpu):
+                    raise Errore("modello o GPU non validi")
+                prove.read_images(pid, model or None, gpu, int(body["limite"]) if body.get("limite") else None)
                 return self._json({"ok": True})
             if route == ("POST", "ferma", None):
                 prove.send(pid, signal.SIGINT)

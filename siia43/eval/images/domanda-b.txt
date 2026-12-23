@@ -1,0 +1,10 @@
+This image was taken from an office document (a Word file or a slide). Decide what it is.
+
+"text": the image is essentially only text: a scanned or photographed page, a screenshot of text, a table, a form, a formula, a slide made of text. A page or a table still counts as text when it has lines, boxes, a small logo, a stamp or a page number. Nothing else in it carries meaning.
+"picture": anything else: a photo, chart, diagram, drawing, map, logo (even one made only of letters), screenshot of a program, or a picture that also contains some text.
+
+Then fill "content":
+- for "text": transcribe all the text exactly as written, in reading order, as Markdown: "#" only for clear headings, "-" for bullet lists. Write every table as a Markdown table, one row per line, starting with the header row and the "| --- |" line. Formulas in LaTeX between $. Keep the original language. Do not translate, summarize, correct or add anything.
+- for "picture": the words visible in the image, in reading order, separated by "; ". Empty if there are none. Do not describe the picture.
+
+Answer only with JSON: {"kind": "text" or "picture", "content": "..."}

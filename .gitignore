@@ -66,3 +66,10 @@ riferimento-documenti/dubbi-semplici.json
 riferimento-fogli/*.md
 !riferimento-fogli/ANNOTARE.md
 riferimento-fogli/annotazioni.yaml
+
+# Immagini di riferimento: si tengono la guida e l'elenco. Le copie delle immagini, le trascrizioni e le risposte
+# dei modelli vengono da documenti di altri e contengono testo, nomi e indirizzi: restano sul server.
+riferimento-immagini/*
+!riferimento-immagini/ANNOTARE.md
+!riferimento-immagini/elenco.tsv
+prova-immagini/
