@@ -4,7 +4,9 @@ Antonio Bottalico e Michele De Carolis, corso SIIA 2026/2027, tutor prof. Basile
 
 La pipeline prende una cartella di documenti Office e OpenDocument e scrive un file Markdown per ogni documento, nello stesso albero di cartelle. Per ogni formato sceglie il tool che conserva meglio la struttura, passa a un tool di riserva se il primo fallisce o perde testo, riparte da dove si era fermata dopo uno stop e registra ogni operazione.
 
-**La relazione completa è [`report/main.pdf`](report/main.pdf)** (23 pagine): introduzione, documenti e presentazioni, fogli di calcolo e registro, conclusioni.
+**Versione breve (6 pagine): [`report/sintesi.pdf`](report/sintesi.pdf)**: come funziona, cosa abbiamo fatto e perché, con schemi e grafici.
+
+La relazione completa è [`report/main.pdf`](report/main.pdf) (23 pagine): introduzione, documenti e presentazioni, fogli di calcolo e registro, conclusioni.
 
 ## I requisiti del task e dove sono soddisfatti
 

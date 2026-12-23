@@ -1,0 +1,185 @@
+\documentclass[11pt,a4paper]{article}
+% Versione breve della relazione (max 7 pagine). Le figure sono le stesse della relazione completa, main.pdf.
+\usepackage[a4paper,margin=2.5cm,top=2.2cm,bottom=2.4cm]{geometry}   % \textwidth = 455 pt, come le figure
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[provide=*,italian]{babel}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{booktabs,array,tabularx}
+\usepackage[font=small,labelfont=bf,skip=4pt]{caption}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+\setlist{itemsep=1pt,topsep=3pt,leftmargin=1.2em}
+\setlength{\parskip}{3pt}
+\setlength{\textfloatsep}{10pt plus 2pt}
+\setlength{\floatsep}{8pt plus 2pt}
+\renewcommand{\arraystretch}{1.15}
+\newcommand{\fig}[1]{Figura~\ref{#1}}
+\graphicspath{{figures/}}
+
+\title{\vspace{-1.2em}SIIA-43: da documenti Office a Markdown\\[2pt]
+\large come funziona, cosa abbiamo fatto e perché}
+\author{Antonio Bottalico \and Michele De Carolis}
+\date{Corso SIIA 2026/2027 · dicembre 2026\\[2pt]\small Codice: \url{https://github.com/micheleDeca/siia43-office-markdown} · relazione completa: \texttt{report/main.pdf}}
+
+\begin{document}
+\maketitle
+\vspace{-1.5em}
+
+\section{Il problema}
+
+Il task chiede una pipeline che prenda una cartella di documenti Office e OpenDocument e scriva, per ognuno, un Markdown che ne conservi struttura e contenuto. In più deve scalare oltre 100.000 documenti, resistere a errori e riavvii registrando ogni operazione, scegliere il tool in base al documento e andare il più veloce possibile.
+
+La difficoltà è che i documenti veri sono molto diversi da quelli di prova: formati del 1997 accanto a quelli di oggi, file cifrati o rovinati, estensioni che mentono, titoli fatti con il grassetto invece che con uno stile, fogli di calcolo con più tabelle e intestazioni su più righe. Nessun tool esistente li tratta tutti bene, e un errore su un file non deve fermare gli altri 99.999.
+
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}l X@{}}
+\toprule
+\textbf{Richiesta} & \textbf{Risultato} \\
+\midrule
+Conservare la struttura & 98\% delle parole nei documenti, 95\% nelle presentazioni; titoli, elenchi e tabelle per circa due terzi \\
+Oltre 100.000 documenti & 105.348 file veri convertiti in 70 minuti con 64 worker \\
+Errori e riavvii & Ctrl-C, \texttt{kill -9} e LibreOffice ucciso a metà: nessun file perso o convertito due volte \\
+Tool scelto per documento & router per formato e contenuto, con tool di riserva: 95\% dei file convertiti, contro 34\% e 45\% di Docling e MarkItDown da soli \\
+Prestazioni & da 2,4 a 92 documenti al secondo passando da 1 a 64 worker \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\section{Come funziona}
+
+La \fig{fig:architettura} mostra il percorso di un file. La \textbf{scansione} legge la cartella, riconosce il tipo vero di ogni file dai primi byte e ne calcola l'impronta. Il \textbf{registro} (un database SQLite) tiene lo stato di ogni file. Il \textbf{router} sceglie la sequenza di tool secondo le regole di \texttt{config/routing.yaml}. I \textbf{worker}, processi separati, convertono un file alla volta ciascuno. Il \textbf{controllo} verifica che il Markdown non abbia perso testo; se l'ha perso, o se il tool è fallito, si passa al tool di riserva. Il Markdown si scrive in un file temporaneo e poi si rinomina, così non esiste mai un \texttt{.md} a metà. Ogni passo finisce nel log.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{fig_architettura.pdf}
+\caption{La pipeline. I formati vecchi passano da LibreOffice e rientrano come file moderni; se un tool fallisce o perde testo si passa alla riserva; i file cifrati, illeggibili o che esauriscono i tentativi vanno in quarantena. Schema.}
+\label{fig:architettura}
+\end{figure}
+
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}l X@{}}
+\toprule
+\textbf{Formato} & \textbf{Tool, in ordine} \\
+\midrule
+.docx, .odt & Docling; Pandoc se ci sono note a piè di pagina; MarkItDown come riserva \\
+.pptx, .odp & Docling, poi MarkItDown \\
+.doc, .rtf, .ppt & LibreOffice li porta in .docx o .pptx, poi come sopra \\
+.xlsx, .xls, .ods, .xlsb & il convertitore dei fogli scritto da noi, poi MarkItDown e Docling \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+La \fig{fig:percorso} segue un \texttt{.doc} lungo questa strada: LibreOffice, poi i tool in ordine fino al primo che dà un Markdown completo.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{fig_percorso.pdf}
+\caption{Un file \texttt{.doc} tra i tool. Dopo ogni tool c'è il controllo sul testo; al primo esito buono il Markdown si scrive e il registro segna il file come fatto. Schema.}
+\label{fig:percorso}
+\end{figure}
+
+\section{Perché queste scelte}
+
+\textbf{Nessun tool basta da solo.} Abbiamo provato Docling, Pandoc, MarkItDown e LibreOffice su ogni formato. Docling ricostruisce meglio la struttura ma non legge i formati vecchi; Pandoc è l'unico che lascia le note a piè di pagina al loro posto; MarkItDown è leggero ma perde le celle unite e appiattisce gli elenchi; LibreOffice non scrive Markdown ma è l'unico che apre \texttt{.doc} e \texttt{.ppt}. Per questo un router: ogni formato va al tool che lo tratta meglio, e c'è sempre una riserva. Su ogni tool c'è un \emph{adattatore} nostro che corregge i suoi difetti sistematici (livelli dei titoli, celle unite, numeri degli elenchi). La \fig{fig:confronto} mostra il risultato sullo stesso corpus di 105.348 file.
+
+\begin{figure}[h]
+\centering
+\includegraphics{fig_confronto.pdf}
+\caption{Quota di file convertiti per formato: la pipeline, Docling da solo e MarkItDown da solo, sugli stessi file e con gli stessi worker. Sotto ogni formato il numero di file. 18 dicembre 2026.}
+\label{fig:confronto}
+\end{figure}
+
+\textbf{Un convertitore nostro per i fogli di calcolo.} I tool generici trattano un foglio come un'unica griglia: due tabelle affiancate diventano una, un'intestazione su due righe diventa una riga di dati. Il nostro convertitore legge i valori con \emph{calamine} (una libreria in Rust, molto veloce), trova i blocchi di celle, riconosce titoli, intestazioni composte e note, e scrive una tabella per blocco (\fig{fig:fogli}).
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{fig_fogli_esempio.pdf}
+\caption{Un foglio piccolo e la tabella che ne fa il nostro convertitore: le righe di titolo diventano la didascalia, gli anni scritti una volta sola si compongono con i trimestri, la nota resta testo. A destra l'uscita vera.}
+\label{fig:fogli}
+\end{figure}
+
+\textbf{Processi e non thread.} Convertire è lavoro di CPU, e in Python i thread non lo parallelizzano. Soprattutto, un file rovinato può mandare in crash un tool o fargli consumare decine di GB: dentro un processo separato, con un limite di tempo e uno di memoria, muore solo quel worker, che viene sostituito. Un tetto sulla memoria totale impedisce che 64 worker insieme esauriscano la macchina.
+
+\textbf{Il tipo dai primi byte, non dall'estensione.} Nel corpus grande 1.100 \texttt{.docx} erano in realtà file cifrati, 500 \texttt{.pps} erano presentazioni \texttt{.ppt} e 2.476 file erano illeggibili. Riconoscendoli subito, ognuno prende la strada giusta, quarantena compresa, senza far perdere tempo ai convertitori.
+
+\section{Resistere a errori e interruzioni}
+
+Il registro è l'unica memoria tra un'esecuzione e l'altra (\fig{fig:ripresa}). Rilanciare lo stesso comando salta i file già fatti e non cambiati, riprende quelli interrotti e riprova quelli falliti fino a un massimo di tentativi; chi li esaurisce va in quarantena con il motivo. I file identici si riconoscono dall'impronta e si convertono una volta sola.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{fig_ripresa.pdf}
+\caption{Gli stati di un file nel registro. Un Ctrl-C rilascia i file in lavorazione; dopo un \texttt{kill -9}, alla ripresa tornano in coda con un'interruzione in più. Schema.}
+\label{fig:ripresa}
+\end{figure}
+
+Nella prova grande abbiamo interrotto la conversione apposta tre volte (\fig{fig:prova}): un Ctrl-C al 20\%, un \texttt{kill -9} di tutta la pipeline al 45\% e l'uccisione di un LibreOffice e di un worker al 70\%. Ogni volta è ripartita da dove era, senza perdere file né convertirne due volte; la seconda passata finale ha trovato tutto fatto in 18 secondi. Nella prova d'integrazione su 1.000 file, la ripresa dopo un \texttt{kill -9} ha dato gli stessi Markdown, byte per byte, di una conversione senza interruzioni.
+
+\begin{figure}[h]
+\centering
+\includegraphics{fig_prova100k.pdf}
+\caption{La prova su 105.348 file Office con 64 worker: file finiti nel tempo. I primi 18 minuti sono la scansione; le linee tratteggiate sono le interruzioni forzate. 18 dicembre 2026.}
+\label{fig:prova}
+\end{figure}
+
+\section{Quanto è fedele la conversione}
+
+Abbiamo misurato in due modi. Su \textbf{documenti sintetici}, generati con struttura nota, gli adattatori portano i tool al massimo su tutte le metriche: dimostra che la pipeline non perde nulla di ciò che il tool legge. Ma i documenti veri sono più difficili, quindi la misura che conta è sui \textbf{file veri con un riferimento}: 60 documenti e presentazioni e 60 fogli presi da corpora pubblici (GovDocs1, NapierOne, Enron, documenti italiani), con il Markdown corretto scritto per ognuno. Abbiamo diviso i riferimenti in due metà: su una si correggono le regole, sull'altra si misura soltanto, così il numero non è gonfiato. Le metriche confrontano testo, parole, titoli con il loro livello, elenchi e tabelle.
+
+\begin{figure}[h]
+\centering
+\begin{minipage}[c]{0.49\textwidth}\centering
+\includegraphics[width=\linewidth]{fig_fedelta.pdf}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.49\textwidth}\centering
+\includegraphics[width=\linewidth]{fig_fogli_confronto.pdf}
+\end{minipage}
+\caption{A sinistra: fedeltà della pipeline sui documenti e le presentazioni veri della metà «misura», per formato (1 = uguale al riferimento). A destra: celle al posto giusto sui fogli veri della metà «misura», il nostro convertitore contro gli altri tool.}
+\label{fig:fedelta}
+\end{figure}
+
+Il testo arriva quasi tutto: il 98\% delle parole nei documenti e il 95\% nelle presentazioni. La parte più debole sono i \textbf{titoli}: nei documenti veri raramente usano uno stile da titolo, sono righe brevi in grassetto. Una regola per riconoscerli, decisa sull'altra metà, li ha portati nei \texttt{.docx} da 0,17 a 0,51. Nei \textbf{fogli} il nostro convertitore mette al posto giusto tra il 54\% e il 63\% delle celle, gli altri tool tra il 20\% e il 32\%.
+
+\section{Quanto è veloce}
+
+Fino a 32 worker la velocità cresce quasi in proporzione; oltre la frena la banda di memoria della macchina (\fig{fig:velocita}, a sinistra). Sul corpus grande la velocità a regime è di 32 file al secondo, un terzo di quella del campione, perché quasi metà dei file è in un formato vecchio e passa da LibreOffice. Sui fogli il nostro convertitore è più veloce di un ordine di grandezza degli altri tool (a destra).
+
+\begin{figure}[h]
+\centering
+\begin{minipage}[c]{0.49\textwidth}\centering
+\includegraphics[width=\linewidth]{fig_scalabilita.pdf}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.49\textwidth}\centering
+\includegraphics[width=\linewidth]{fig_fogli_risorse.pdf}
+\end{minipage}
+\caption{A sinistra: documenti al secondo al crescere dei worker, su un campione fisso di documenti e presentazioni; la linea tratteggiata è la crescita proporzionale. A destra: tempo totale e memoria di picco sui 248 \texttt{.xlsx} veri che i tre tool convertono tutti. Server a 64 CPU e 125 GB, dicembre 2026.}
+\label{fig:velocita}
+\end{figure}
+
+\section{Come si prova}
+
+Tutto si usa da riga di comando: \texttt{python -m siia43.cli run INGRESSO USCITA -{}-workers 8}. Nella cartella di uscita ci sono i Markdown, con lo stesso albero dell'ingresso, e la cartella \texttt{\_siia43} con registro, log e resoconto. Per vederla al lavoro c'è anche una pagina web (\texttt{python -m siia43.web}, \fig{fig:web}): si caricano dei file, si lancia la conversione vera, la si ferma o la si uccide e la si riprende, e per ogni file si vedono il tool usato, i tentativi presi dal log e il Markdown.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.62\textwidth]{fig_web.png}
+\caption{La pagina di prova dopo una conversione: quattro file caricati, uno non d'ufficio e uno illeggibile, finito in quarantena. Sotto, il dettaglio di un foglio: i tentativi presi dal log e il Markdown reso.}
+\label{fig:web}
+\end{figure}
+
+\section{Limiti e cosa resta da fare}
+
+\begin{itemize}
+\item \textbf{Riferimenti.} Sono 60 documenti e 60 fogli, annotati una volta sola; una seconda annotazione indipendente direbbe quanto sono affidabili.
+\item \textbf{Titoli fatti solo con la formattazione} (sottolineati, più grandi) si recupererebbero solo leggendo la formattazione dal file.
+\item \textbf{Fogli-modulo e cruscotti} sono la causa principale delle celle perse; servirebbe un riconoscimento delle tabelle imparato dai riferimenti.
+\item \textbf{Immagini}: il testo dentro le immagini non si estrae; servirebbe un passaggio di OCR.
+\item \textbf{Date automatiche}: LibreOffice le ricalcola all'apertura, quindi 6 file su 2.000 cambiano da un giorno all'altro.
+\end{itemize}
+
+\noindent\textbf{Chi ha fatto cosa.} \emph{Antonio}: convertitore dei fogli, scansione, registro, log, resoconto, riga di comando, pagina web di prova, valutazione dei fogli. \emph{Michele}: adattatori di Docling, Pandoc e MarkItDown, router, worker, LibreOffice, controlli, scrittura dei file, valutazione di documenti e presentazioni, prova su oltre 100.000 file. \emph{Insieme}: analisi dei tool, proposta, contratti tra le due metà, conclusioni.
+
+\end{document}
