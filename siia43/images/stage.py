@@ -18,7 +18,8 @@ import signal
 import sys
 import time
 from collections import Counter
-from concurrent.futures import ProcessPoolExecutor
+import threading
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from dataclasses import asdict
 from pathlib import Path
 
@@ -116,26 +117,43 @@ def load_model(name: str):
 
 
 def gpu_main(gpu: str, model_name: str, threshold: float, ocr_workers: int, tasks, results) -> None:
+    """Tre stadi in fila, ognuno su un gruppo diverso, così la GPU non aspetta la CPU:
+    preparazione (raster dei vettoriali e lettura dei file), modello, controllo con l'OCR ed esiti."""
     os.environ["CUDA_VISIBLE_DEVICES"] = gpu
     signal.signal(signal.SIGINT, signal.SIG_IGN)          # Ctrl-C lo gestisce il processo principale
     model = load_model(model_name)
     results.put(("pronto", gpu, None))
-    with ProcessPoolExecutor(ocr_workers, mp_context=mp.get_context("spawn")) as pool:
-        while (jobs := tasks.get()) is not None:
-            start = time.perf_counter()
-            prepare.rasterize([j.path for j in jobs])
-            loaded = [_load(j) for j in jobs]
+    prepared: queue.Queue = queue.Queue(maxsize=1)
+    finishing: queue.Queue = queue.Queue(maxsize=1)
+    failures: list[BaseException] = []
+
+    def guarded(work):
+        def body():
+            try:
+                work()
+            except BaseException as e:                    # un errore qui deve fermare il processo, non bloccarlo
+                failures.append(e)
+                os._exit(1)
+        return threading.Thread(target=body, daemon=True)
+
+    def prepare_stage():
+        with ThreadPoolExecutor(8) as readers:
+            while (jobs := tasks.get()) is not None:
+                start = time.perf_counter()
+                prepare.rasterize([j.path for j in jobs])
+                prepared.put((jobs, list(readers.map(_load, jobs)), start))
+        prepared.put(None)
+
+    def finish_stage(pool):
+        while (item := finishing.get()) is not None:
+            jobs, loaded, start, batch, readings = item
             outcomes: list[ImageOutcome | None] = [None] * len(jobs)
-            batch = []
             for i, (job, image) in enumerate(zip(jobs, loaded)):
                 if isinstance(image, Exception):
                     outcomes[i] = ImageOutcome(job.sha256, "failed", None, "", model.name, 0.0,
                                                error_class=type(image).__name__, error=str(image)[:300])
                 elif image is None:
                     outcomes[i] = ImageOutcome(job.sha256, "done", "decorativa", "", None, 0.0)
-                else:
-                    batch.append(i)
-            readings = model.read([loaded[i] for i in batch]) if batch else []
             texts = [(i, r) for i, r in zip(batch, readings)
                      if not isinstance(r, Exception) and r.kind == "testo" and not ocrcheck.is_formula(r.text)]
             checks = dict(zip([i for i, _ in texts], pool.map(_check, [(loaded[i], r.text) for i, r in texts])))
@@ -155,6 +173,19 @@ def gpu_main(gpu: str, model_name: str, threshold: float, ocr_workers: int, task
             for o in outcomes:
                 o.seconds = round(per_image, 4)
             results.put(("esiti", gpu, outcomes))
+
+    with ProcessPoolExecutor(ocr_workers, mp_context=mp.get_context("spawn")) as pool:
+        preparer = guarded(prepare_stage)
+        finisher = guarded(lambda: finish_stage(pool))
+        preparer.start()
+        finisher.start()
+        while (item := prepared.get()) is not None:
+            jobs, loaded, start = item
+            batch = [i for i, image in enumerate(loaded) if image is not None and not isinstance(image, Exception)]
+            readings = model.read([loaded[i] for i in batch]) if batch else []
+            finishing.put((jobs, loaded, start, batch, readings))
+        finishing.put(None)
+        finisher.join()
     model.close()
 
 
@@ -205,7 +236,7 @@ def run(output_root: Path, gpus: list[str], model: str = DEFAULT_MODEL, batch: i
                 ready.add(wait_result()[1])
             print(f"modello pronto su {len(gpus)} GPU in {time.monotonic() - start:.0f} s", file=out, flush=True)
             start = time.monotonic()
-            for _ in range(2):                            # due gruppi a testa: mentre uno gira, l'altro si prepara
+            for _ in range(3):                            # tre gruppi a testa: uno si prepara, uno è nel modello, uno all'OCR
                 for g in gpus:
                     if not stopped and (jobs := source.next_images(batch)):
                         tasks[g].put(jobs)
