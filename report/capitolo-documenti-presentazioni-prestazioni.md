@@ -159,6 +159,20 @@ Lo stesso corpus, con gli stessi worker, convertito da un tool solo:
 | Docling da solo | 35.452 (33,7%) | 75 min |
 | MarkItDown da solo | 47.556 (45,1%) | 76 min |
 
+**Le immagini del corpus grande.** Abbiamo riconvertito lo stesso corpus salvando le immagini, e poi le abbiamo fatte leggere tutte dal modello scelto con la misura di Antonio (Qwen3-VL-8B, con vLLM sulle due GPU H200 del server):
+
+| Cosa | Risultato |
+| --- | --- |
+| Immagini diverse | 287.096, usate 332.895 volte in 34.440 file |
+| Lette | 286.976; 120 PNG rotti in quarantena |
+| Trascritte al posto dell'immagine | 29.245 (10,2%), di cui 2.465 formule accettate senza il controllo dell'OCR |
+| Rimaste immagini | 257.689, 154.397 con le parole visibili nel testo alternativo |
+| Fermate dal controllo con l'OCR | 2.407 trascrizioni non ritrovate dall'OCR, rimaste immagini |
+| Markdown riscritti | 32.102 |
+| Tempo | 6 ore e un quarto, 13 immagini al secondo |
+
+All'inizio la lettura andava a 7 immagini al secondo: ogni processo della GPU preparava un gruppo di immagini, lo passava al modello e poi faceva l'OCR, uno dopo l'altro, e la GPU restava ferma metà del tempo. Ora i tre passi lavorano su gruppi diversi nello stesso momento. Una prima conversione era andata a 1,7 file al secondo, con 12.784 file falliti, perché avevamo messo le copie di lavoro sul disco condiviso: lì LibreOffice si chiude all'avvio. Con le copie sul disco locale la conversione è tornata alla velocità solita, e la ripresa dal registro ha rifatto solo i file mancanti.
+
 Da soli i due tool impiegano di più convertendo due o tre volte meno file: i fogli grandi li fanno più lentamente del convertitore dei fogli di Antonio, e i file che non sanno leggere vengono riprovati prima di finire in quarantena.
 
 ## Limiti
