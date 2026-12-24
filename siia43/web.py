@@ -23,6 +23,7 @@ Si entra solo con il codice d'accesso del link stampato all'avvio, che resta lo 
 l'altro (nella cartella delle prove, file "codice").
 """
 import argparse
+import io
 import json
 import os
 import re
@@ -35,6 +36,7 @@ import subprocess
 import sys
 import threading
 import time
+import zipfile
 from http import HTTPStatus
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -58,6 +60,7 @@ _MD = MarkdownIt("commonmark", {"html": False}).enable("table")
 _ID = re.compile(r"\d{3,6}")
 _MODEL = re.compile(r"[\w.-]+/[\w.-]+")               # un nome di Hugging Face
 _COMMENT = re.compile(r"^<!--.*?-->[ \t]*$", re.M)      # i segni che la pipeline lascia per le macchine: resi non si vedono
+_MD_IMAGE = re.compile(r"(?:\.\./)*" + image_queue.IMAGES_DIR + r"/([0-9a-f]{64})\.(\w{2,5})")
 _IMAGE_SRC = re.compile(r'src="(?:\.\./)*' + image_queue.IMAGES_DIR + r'/([0-9a-f]{64}\.\w{2,5})"')
 IMAGE_TYPES = {"png": "image/png", "jpg": "image/jpeg", "gif": "image/gif", "bmp": "image/bmp", "webp": "image/webp"}
 
@@ -402,12 +405,39 @@ class Prove:
                                                             "error", "job_attempt")})
         return found[-most:]
 
-    def markdown_file(self, pid: str, fid: int) -> tuple[str, bytes]:
+    def markdown_file(self, pid: str, fid: int) -> tuple[str, bytes, str]:
+        """(nome, byte, tipo) da scaricare: il Markdown da solo, o uno zip con le sue immagini se ne ha.
+
+        Nello zip i link puntano a immagini/<impronta>.<ext>, accanto al Markdown; degli EMF e WMF c'è il PNG
+        fatto dalla fase immagini, se c'è, perché i programmi che mostrano il Markdown non leggono i vettoriali.
+        """
         info, row = self._row(pid, fid)
         path = self._markdown_path(info, row)
         if path is None:
             raise Errore("questo file non ha un Markdown", HTTPStatus.NOT_FOUND)
-        return path.name, path.read_bytes()
+        text = path.read_text(encoding="utf-8")
+        folder = Path(info["uscita"]) / image_queue.IMAGES_DIR
+        files: dict[str, Path] = {}
+
+        def relink(m: re.Match) -> str:
+            sha, ext = m[1], m[2]
+            if ext in ("emf", "wmf") and (folder / f"{sha}.png").is_file():
+                ext = "png"
+            source = folder / f"{sha}.{ext}"
+            if not source.is_file() or source.is_symlink():
+                return m[0]
+            files[f"{sha}.{ext}"] = source
+            return f"immagini/{sha}.{ext}"
+
+        text = _MD_IMAGE.sub(relink, text)
+        if not files:
+            return path.name, path.read_bytes(), "text/markdown; charset=utf-8"
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as z:
+            z.writestr(path.name, text)
+            for name, source in sorted(files.items()):
+                z.write(source, f"immagini/{name}", compress_type=zipfile.ZIP_STORED)   # già compresse
+        return path.name.removesuffix(".md") + ".zip", buffer.getvalue(), "application/zip"
 
     def cells(self, pid: str, fid: int) -> list[dict]:
         info, row = self._row(pid, fid)
@@ -573,8 +603,8 @@ def make_handler(prove: Prove, code: str, page: bytes, hosts: set[str]):
                     return self._json(prove.detail(pid, int(fid)))
                 if extra == "celle":
                     return self._json(prove.cells(pid, int(fid)))
-                name, data = prove.markdown_file(pid, int(fid))
-                return self._send(200, data, "text/markdown; charset=utf-8", {
+                name, data, kind = prove.markdown_file(pid, int(fid))
+                return self._send(200, data, kind, {
                     "Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}"})
             return self._json({"errore": "metodo non ammesso"}, 405)
 
