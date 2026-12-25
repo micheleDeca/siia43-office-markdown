@@ -47,8 +47,8 @@ Altre opzioni:
 SIIA43_GPU_PYTHON=/percorso/venv-gpu/bin/python python -m siia43.cli images USCITA --gpu 0
 ```
 
-- Un modello che legge le immagini (di norma Qwen3-VL-4B, con vLLM) dice se un'immagine è testo o figura. Il testo prende il posto dell'immagine nel Markdown, tra due commenti HTML che citano il file. Per una figura le parole che si vedono vanno nel testo alternativo del link.
-- Una trascrizione vale solo se RapidOCR ritrova almeno il 60% delle sue parole (`--ocr-threshold`); altrimenti l'immagine resta un'immagine. È il controllo contro il testo inventato.
+- Un modello che legge le immagini (di norma Qwen3-VL-8B, con vLLM) dice se un'immagine è testo o figura. Il testo prende il posto dell'immagine nel Markdown, tra due commenti HTML che citano il file. Per una figura le parole che si vedono vanno nel testo alternativo del link.
+- Una trascrizione vale solo se RapidOCR ritrova almeno il 60% delle sue parole (`--ocr-threshold`); altrimenti l'immagine resta un'immagine. È il controllo contro il testo inventato. Le formule in LaTeX ne sono esenti, perché l'OCR non le può ritrovare.
 - Lo stato sta nel registro, come per i file: rilanciato, il comando riprende; Ctrl-C finisce i gruppi in corso, un secondo Ctrl-C interrompe subito. Un'immagine che fallisce tre volte (`--max-attempts`) va in quarantena.
 - Il modello gira in un ambiente Python a parte, con vLLM, indicato da `--gpu-python` o da `SIIA43_GPU_PYTHON`. `--model` cambia modello, `--gpu 0,1` usa più GPU.
 - Il resoconto ha una sezione "Immagini"; la pagina web ha il pulsante "Leggi le immagini" e, per ogni file, le sue immagini con il tipo e la trascrizione.

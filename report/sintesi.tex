@@ -159,9 +159,30 @@ Fino a 32 worker la velocità cresce quasi in proporzione; oltre la frena la ban
 \label{fig:velocita}
 \end{figure}
 
+\section{Le immagini}
+
+Sulle immagini il prof ha indicato la regola: se un'immagine contiene solo testo, il testo va nel documento; altrimenti l'immagine resta, salvata a parte, con un riferimento. La conversione salva ogni immagine una volta sola, con i byte originali, e nel Markdown mette un link; le icone sotto i 64 pixel spariscono. Poi una seconda fase, \texttt{siia43.cli images}, fa leggere ogni immagine a un modello che guarda le immagini (Qwen3-VL-8B, con vLLM sulle GPU). Se l'immagine è solo testo, la trascrizione prende il posto del link; se è una figura, il link resta e le parole visibili vanno nel testo alternativo. Una trascrizione si usa solo se un OCR classico (RapidOCR) ne ritrova almeno il 60\% delle parole: è il controllo contro il testo inventato. Lo stato di ogni immagine sta nel registro, quindi anche questa fase riprende dopo un'interruzione.
+
+Il modello l'abbiamo scelto su 420 immagini prese dal corpus, annotate come testo o figura e con la trascrizione di quelle di testo, divise come gli altri riferimenti in una metà per mettere a punto e una per misurare. Sulla metà di misura, con il testo come classe da trovare e la velocità su una GPU:
+
+\begin{center}\small
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Modello} & \textbf{Precisione} & \textbf{Richiamo} & \textbf{Caratteri sbagliati} & \textbf{Immagini/s} \\
+\midrule
+Qwen3-VL-2B & 0,23 & 0,82 & 9,9\% & -- \\
+Qwen3-VL-4B & 0,69 & 0,91 & 9,8\% & 12 \\
+Qwen3-VL-8B & 0,70 & 0,86 & 5,2\% & 10 \\
+RapidOCR da solo & -- & -- & 10,8\% & -- \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Il 2B chiama testo quasi ogni grafico. L'8B è più preciso del 4B sulle immagini prese a caso e sbaglia la metà dei caratteri, per un quinto di tempo in più. Il primo tentativo andava a 2,4 immagini al secondo, perché ogni gruppo di 64 immagini aspettava la risposta più lunga. Con gruppi da 512, e con preparazione, modello e OCR al lavoro su gruppi diversi, sul corpus grande le 287.096 immagini si sono lette in 6 ore e un quarto con due GPU: 29.245 sono diventate testo.
+
 \section{Come si prova}
 
-Tutto si usa da riga di comando: \texttt{python -m siia43.cli run INGRESSO USCITA -{}-workers 8}. Nella cartella di uscita ci sono i Markdown, con lo stesso albero dell'ingresso, e la cartella \texttt{\_siia43} con registro, log e resoconto. Per vederla al lavoro c'è anche una pagina web (\texttt{python -m siia43.web}, \fig{fig:web}): si caricano dei file, si lancia la conversione vera, la si ferma o la si uccide e la si riprende, e per ogni file si vedono il tool usato, i tentativi presi dal log e il Markdown.
+Tutto si usa da riga di comando: \texttt{python -m siia43.cli run INGRESSO USCITA -{}-workers 8}. Nella cartella di uscita ci sono i Markdown, con lo stesso albero dell'ingresso, e la cartella \texttt{\_siia43} con registro, log e resoconto; le immagini si leggono dopo, con \texttt{python -m siia43.cli images USCITA}. Per vederla al lavoro c'è anche una pagina web (\texttt{python -m siia43.web}, \fig{fig:web}): si caricano dei file, si lancia la conversione vera, la si ferma o la si uccide e la si riprende, e per ogni file si vedono il tool usato, i tentativi presi dal log e il Markdown.
 
 \begin{figure}[h]
 \centering
@@ -176,10 +197,10 @@ Tutto si usa da riga di comando: \texttt{python -m siia43.cli run INGRESSO USCIT
 \item \textbf{Riferimenti.} Sono 60 documenti e 60 fogli, annotati una volta sola; una seconda annotazione indipendente direbbe quanto sono affidabili.
 \item \textbf{Titoli fatti solo con la formattazione} (sottolineati, più grandi) si recupererebbero solo leggendo la formattazione dal file.
 \item \textbf{Fogli-modulo e cruscotti} sono la causa principale delle celle perse; servirebbe un riconoscimento delle tabelle imparato dai riferimenti.
-\item \textbf{Immagini}: il testo dentro le immagini non si estrae; servirebbe un passaggio di OCR.
+\item \textbf{Immagini}: le tabelle dentro le immagini escono spesso appiattite in righe, e il riferimento ha solo 44 immagini di testo.
 \item \textbf{Date automatiche}: LibreOffice le ricalcola all'apertura, quindi 6 file su 2.000 cambiano da un giorno all'altro.
 \end{itemize}
 
-\noindent\textbf{Chi ha fatto cosa.} \emph{Antonio}: convertitore dei fogli, scansione, registro, log, resoconto, riga di comando, pagina web di prova, valutazione dei fogli. \emph{Michele}: adattatori di Docling, Pandoc e MarkItDown, router, worker, LibreOffice, controlli, scrittura dei file, valutazione di documenti e presentazioni, prova su oltre 100.000 file. \emph{Insieme}: analisi dei tool, proposta, contratti tra le due metà, conclusioni.
+\noindent\textbf{Chi ha fatto cosa.} \emph{Antonio}: convertitore dei fogli, scansione, registro, log, resoconto, riga di comando, pagina web di prova, valutazione dei fogli; per le immagini registro, riga di comando, pagina web, immagini nei fogli, riferimento e misura. \emph{Michele}: adattatori di Docling, Pandoc e MarkItDown, router, worker, LibreOffice, controlli, scrittura dei file, valutazione di documenti e presentazioni, prova su oltre 100.000 file, estrazione delle immagini e fase di lettura con il modello. \emph{Insieme}: analisi dei tool, proposta, contratti tra le due metà, scelta del modello per le immagini, conclusioni.
 
 \end{document}

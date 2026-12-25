@@ -1,6 +1,8 @@
 # Immagini: cosa decidere insieme
 
-*Antonio, 23 dicembre 2026. I dettagli sono in `immagini-fatto-da-antonio.md` e in `siia43/eval/images/RISULTATI.md`. Niente di questo è ancora committato.*
+*Antonio, 23 dicembre 2026. I dettagli sono in `immagini-fatto-da-antonio.md` e in `siia43/eval/images/RISULTATI.md`.*
+
+**Aggiornamento del 25 dicembre: deciso tutto.** 8B come modello predefinito, gruppi da 512 anche per la fase lanciata da sola, soglia a 0,6 con le formule esenti dal controllo, domanda di Michele, corpus grande letto (287.096 immagini in 6 ore e un quarto). Michele ha committato tutto.
 
 ## 1. Il modello di partenza
 
