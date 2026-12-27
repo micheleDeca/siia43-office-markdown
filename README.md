@@ -98,3 +98,7 @@ La divisione è in [`docs/divisione-dei-compiti.md`](docs/divisione-dei-compiti.
 - **Antonio:** convertitore dei fogli, scansione, registro, log, resoconto, riga di comando, pagina web, valutazione dei fogli, capitolo 2 della relazione; per le immagini: registro, riga di comando, pagina web, immagini nei fogli, insieme di riferimento e misura.
 - **Michele:** adattatori di Docling, Pandoc e MarkItDown, router, worker, LibreOffice, controlli, scrittura atomica, valutazione di documenti e presentazioni, prova su oltre 100.000 file, capitolo 1 della relazione.
 - **Insieme:** proposta, contratti tra le due metà, introduzione e conclusioni.
+
+## Licenza
+
+MIT: vedi [`LICENSE`](LICENSE). Vale per il codice e i documenti di questo repository; gli strumenti che la pipeline usa (Docling, Pandoc, MarkItDown, LibreOffice, i modelli Qwen) hanno le loro licenze. I corpora non sono nel repository.
