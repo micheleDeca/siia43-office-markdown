@@ -8,9 +8,9 @@ Le prove: i modelli Qwen3-VL-*-Instruct con vLLM, temperatura 0, con la domanda 
 
 ## Tipo, con la soglia della fase (0,60)
 
-Testo come classe positiva. "caso" dice com'è sul corpus vero; con "parole" le immagini di testo sono di più e il richiamo è meno incerto.
+Testo come classe positiva. "caso" dice com'è sul corpus vero; con "parole" le immagini di testo sono di più e il recall è meno incerto.
 
-| Modello | Accuratezza (caso) | Precisione (caso) | Richiamo (caso) | Precisione (tutte) | Richiamo (tutte) | F1 (tutte) | F1 senza dubbi | Errori |
+| Modello | Accuracy (caso) | Precision (caso) | Recall (caso) | Precision (tutte) | Recall (tutte) | F1 (tutte) | F1 senza dubbi | Errori |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Qwen3-VL-2B (gruppi da 64) | 0,658 | 0,17 (10/58) | 0,83 (10/12) | 0,23 (18/80) | 0,82 (18/22) | 0,35 | 0,30 | 0 |
 | Qwen3-VL-4B | 0,932 | 0,56 (10/18) | 0,83 (10/12) | 0,69 (20/29) | 0,91 (20/22) | 0,78 | 0,87 | 0 |
@@ -53,7 +53,7 @@ Sulle immagini di testo dell'insieme di misura trascritte per intero nel riferim
 
 Immagini al secondo nella sola lettura del modello, su una GPU, con le immagini date al modello a gruppi (la macchina è condivisa: i tempi sono indicativi). Tipo su tutte le immagini, messa a punto compresa, con la soglia della fase.
 
-| Modello | Gruppo | Immagini al secondo | Caricamento (s) | Precisione (tutte le 420) | Richiamo (tutte le 420) | F1 |
+| Modello | Gruppo | Immagini al secondo | Caricamento (s) | Precision (tutte le 420) | Recall (tutte le 420) | F1 |
 | --- | --- | --- | --- | --- | --- | --- |
 | Qwen3-VL-2B (gruppi da 64) | 64 | 4,2 | 138 | 0,25 (37/146) | 0,84 (37/44) | 0,39 |
 | Qwen3-VL-4B | 512 | 14,7 | 102 | 0,69 (35/51) | 0,80 (35/44) | 0,74 |

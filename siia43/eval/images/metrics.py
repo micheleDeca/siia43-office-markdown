@@ -1,8 +1,8 @@
 """Le misure della lettura delle immagini, contro riferimento-immagini/annotazioni.yaml.
 
 Tipo. Conta il tipo che esce dalla fase: il modello dice "testo" e l'OCR ritrova almeno una quota (la soglia) delle
-parole trascritte; altrimenti è un'immagine. Si guarda il testo come classe positiva: precisione (delle immagini
-trascritte, quante lo erano davvero) e richiamo (delle immagini di testo, quante sono state trascritte). Le vuote
+parole trascritte; altrimenti è un'immagine. Si guarda il testo come classe positiva: precision (delle immagini
+trascritte, quante lo erano davvero) e recall (delle immagini di testo, quante sono state trascritte). Le vuote
 non contano; una risposta che non si capisce è un errore e conta come "immagine", perché così finisce nel Markdown.
 I numeri si danno con e senza i casi che nell'annotazione sono segnati come dubbi.
 
@@ -229,8 +229,8 @@ def report(folder: Path, threshold: float = 0.6) -> str:
 
     out += [f"## Tipo, con la soglia della fase ({_f(threshold)})", "",
             "Testo come classe positiva. \"caso\" dice com'è sul corpus vero; con \"parole\" le immagini di testo "
-            "sono di più e il richiamo è meno incerto.", "",
-            "| Modello | Accuratezza (caso) | Precisione (caso) | Richiamo (caso) | Precisione (tutte) | Richiamo (tutte) "
+            "sono di più e il recall è meno incerto.", "",
+            "| Modello | Accuracy (caso) | Precision (caso) | Recall (caso) | Precision (tutte) | Recall (tutte) "
             "| F1 (tutte) | F1 senza dubbi | Errori |",
             "| --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
     for name, data in models.items():
@@ -278,8 +278,8 @@ def report(folder: Path, threshold: float = 0.6) -> str:
             "Immagini al secondo nella sola lettura del modello, su una GPU, con le immagini date al modello a gruppi "
             "(la macchina è condivisa: i tempi sono indicativi). Tipo su tutte le immagini, messa a punto compresa, con "
             "la soglia della fase.", "",
-            "| Modello | Gruppo | Immagini al secondo | Caricamento (s) | Precisione (tutte le 420) "
-            "| Richiamo (tutte le 420) | F1 |", "| --- | --- | --- | --- | --- | --- | --- |"]
+            "| Modello | Gruppo | Immagini al secondo | Caricamento (s) | Precision (tutte le 420) "
+            "| Recall (tutte le 420) | F1 |", "| --- | --- | --- | --- | --- | --- | --- |"]
     for name, data in models.items():
         k = kinds(items, data["risposte"], threshold)
         speed = data["immagini"] / data["secondi"] if data.get("secondi") else None
