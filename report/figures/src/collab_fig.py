@@ -5,6 +5,8 @@ Diagrams: f = Fig(w_pt, h_pt); draw with the helpers (units are PostScript point
 Charts from data: use_mpl(); then plain matplotlib; fig.savefig("name.pdf").
 Fonts: static TTFs of Outfit, Manrope, JetBrains Mono in $COLLAB_FONTS (default ../fonts).
 Chromium: $COLLAB_CHROME, if set, is the browser binary used for the export.
+Language: COLLAB_LANG=en translates every label with the table in en.py and writes <name>_en.*; strings
+          missing from the table are listed in $COLLAB_MISSING (default .missing_en.txt).
 """
 import math
 import os
@@ -14,6 +16,29 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 FONTS = Path(os.environ.get("COLLAB_FONTS", HERE.parent / "fonts")).resolve()
 OUT = Path(os.environ.get("COLLAB_OUT", HERE.parent))
+LANG = os.environ.get("COLLAB_LANG", "it")
+
+
+def tr(s):
+    """The label in the figure's language: Italian as written, English from en.py."""
+    if LANG == "it" or not isinstance(s, str):
+        return s
+    if not any(ch.isalpha() for ch in s):
+        return s.translate({ord(","): ".", ord("."): ","})   # 0,54 -> 0.54; 105.348 -> 105,348
+    from en import EN
+    if s in EN:
+        return EN[s]
+    with open(os.environ.get("COLLAB_MISSING", HERE / ".missing_en.txt"), "a", encoding="utf-8") as out:
+        out.write(repr(s) + "\n")
+    return s
+
+
+def suffixed(name: str) -> str:
+    """fig_x -> fig_x_en in English; also for paths like ../fig_x.pdf."""
+    if LANG == "it":
+        return name
+    p = Path(name)
+    return str(p.with_name(p.stem + f"_{LANG}" + p.suffix))
 
 C = {
     "navy": "#143d59", "amber": "#f4b41c", "teal": "#0f7d82", "purple": "#7e3a73",
@@ -72,6 +97,7 @@ class Fig:
     def text(self, x, y, s, size=7, weight=400, color=C["ink"], family="Manrope", anchor="start", italic=False):
         """y is the baseline. Keep size >= 6 pt at print size."""
         st = "font-style:italic;" if italic else ""
+        s = tr(s)
         return self.add(f'<text x="{x}" y="{y}" font-family="{family}" font-size="{size}" font-weight="{weight}" '
                         f'fill="{color}" text-anchor="{anchor}" style="{st}">{escape(s)}</text>')
 
@@ -170,6 +196,7 @@ def _page(f):
 def save(f, name, png_scale=4, out=None):
     """Write <name>.pdf (vector, fonts embedded), <name>.png and <name>.svg."""
     from playwright.sync_api import sync_playwright
+    name = suffixed(name)
     out = Path(out or OUT).resolve()
     out.mkdir(parents=True, exist_ok=True)
     tmp = out / f".{name}.html"
@@ -194,6 +221,14 @@ def use_mpl(size=7):
     """matplotlib in COLLAB style, for charts drawn from real data."""
     import matplotlib as mpl
     from matplotlib import font_manager
+    if LANG != "it" and not getattr(mpl, "_collab_tr", False):
+        import matplotlib.figure
+        import matplotlib.text
+        set_text, savefig = matplotlib.text.Text.set_text, matplotlib.figure.Figure.savefig
+        matplotlib.text.Text.set_text = lambda self, s: set_text(self, tr(s) if isinstance(s, str) else s)
+        matplotlib.figure.Figure.savefig = lambda self, fname, *a, **k: savefig(
+            self, suffixed(fname) if isinstance(fname, str) else fname, *a, **k)
+        mpl._collab_tr = True
     for fn in FONT_FILES.values():
         if (FONTS / fn).exists():
             font_manager.fontManager.addfont(str(FONTS / fn))

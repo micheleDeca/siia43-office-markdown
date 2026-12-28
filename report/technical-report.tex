@@ -1,0 +1,201 @@
+\documentclass[11pt,a4paper]{article}
+% Technical report in English. Figures: the *_en versions (COLLAB_LANG=en in figures/src).
+\usepackage[a4paper,margin=2.5cm,top=2.2cm,bottom=2.4cm]{geometry}   % \textwidth = 455 pt, as the figures
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[english]{babel}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{booktabs,array,tabularx}
+\usepackage[font=small,labelfont=bf,skip=4pt]{caption}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+\setlist{itemsep=1pt,topsep=3pt,leftmargin=1.2em}
+\setlength{\parskip}{3pt}
+\setlength{\textfloatsep}{10pt plus 2pt}
+\setlength{\floatsep}{8pt plus 2pt}
+\renewcommand{\arraystretch}{1.15}
+\newcommand{\fig}[1]{Figure~\ref{#1}}
+\graphicspath{{figures/}}
+
+\title{\vspace{-1.2em}SIIA-43: Office documents to Markdown at scale\\[2pt]\large Technical report}
+\author{Antonio Bottalico \and Michele De Carolis}
+\date{SIIA course 2026/2027 · December 2026\\[2pt]\small Code: \url{https://github.com/micheleDeca/siia43-office-markdown}}
+
+\begin{document}
+\maketitle
+\vspace{-1.5em}
+
+\section{Task and results}
+
+The pipeline takes a folder of Office and OpenDocument files and writes one Markdown file per input, preserving structure (headings, lists, tables, footnotes) and content. It must scale beyond 100,000 documents, survive errors and restarts while logging every operation, pick the converter per document, and run as fast as possible. Images follow the rule agreed with the tutor: an image that is only text becomes text, any other image is saved and linked.
+
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}l X@{}}
+\toprule
+\textbf{Requirement} & \textbf{Result} \\
+\midrule
+Structure and content & word F1 0.98 on real documents, 0.95 on presentations; lists and tables 0.44--0.77, headings 0.24--0.53 \\
+More than 100,000 documents & 105,348 real files in 70 minutes with 64 workers; 95.3\% converted, 99.9\% of the readable ones \\
+Errors and restarts & Ctrl-C, \texttt{kill -9} and a killed LibreOffice during the run: no file lost or converted twice \\
+Converter per document & rule-based router with fallbacks: 95\% converted vs.\ 34\% (Docling alone) and 45\% (MarkItDown alone) \\
+Throughput & 2.4 to 92 documents/s from 1 to 64 workers \\
+Images & 287,096 unique images read by a VLM in 6.25 h on two GPUs; 29,245 replaced by their transcription \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Formats: \texttt{.docx .odt .doc .rtf} (documents), \texttt{.pptx .odp .ppt .pps} (presentations), \texttt{.xlsx .xls .ods .xlsb} (spreadsheets). The code is Python 3.12; converters are Docling 2.156, Pandoc 3.9, MarkItDown, LibreOffice 24.2 through UNO, and our own spreadsheet converter on \emph{calamine}.
+
+\section{Architecture}
+
+\fig{fig:arch} shows the components. The two halves of the work meet in \texttt{siia43/contracts.py}: the registry implements \texttt{JobSource} (\texttt{next\_jobs}, \texttt{report}), the worker pool implements \texttt{Executor}, and every converter returns a \texttt{Result} (Markdown, tool, warnings, images).
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{fig_architettura_en.pdf}
+\caption{Pipeline components. Legacy formats go through LibreOffice and re-enter the router as modern files; a failed or lossy conversion falls back to the next tool; encrypted, unreadable or exhausted files are quarantined. Schematic.}
+\label{fig:arch}
+\end{figure}
+
+\begin{itemize}
+\item \textbf{Scan.} Walks the input tree with a thread pool, detects the real type from magic bytes and package contents (OLE streams, ZIP members, ODF \texttt{mimetype}), not from the extension, and computes a SHA-256 per file. In the large corpus this caught 1,100 encrypted \texttt{.docx}, 500 \texttt{.pps} that were plain \texttt{.ppt}, and 2,476 unreadable files.
+\item \textbf{Registry.} SQLite in WAL mode, one row per file with state, attempts, interruptions, tool, timing, peak memory and error class. Identical files (same hash) are converted once and marked \texttt{duplicate}.
+\item \textbf{Router.} Rules in \texttt{config/routing.yaml}: per kind, an ordered list of attempts, optional conditions (\texttt{min\_mb}, \texttt{max\_mb}, \texttt{has: notes}) and per-rule limits (default 60 s, 2 GB, minimum text ratio 0.6).
+\item \textbf{Workers.} A process pool; every attempt runs in its own process group with a wall-clock timeout and a memory limit on the RSS of the whole tree, children included. A global guard keeps 20\% of RAM free and serialises work under memory pressure. Workers are recycled after 500 documents or 1 GB.
+\item \textbf{Check.} The Markdown must contain at least 60\% of the characters read directly from the source package (90\% when a document with footnotes goes to Pandoc first); otherwise the next tool is tried. The best rejected output is kept if nothing passes, flagged \texttt{LowText}.
+\item \textbf{Write and log.} Output is written to \texttt{.part}, fsynced and renamed, so a partial \texttt{.md} never exists. A JSON-lines log records every attempt and outcome; a Markdown report summarises the run.
+\end{itemize}
+
+\section{Routing and converters}
+
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}l X@{}}
+\toprule
+\textbf{Kind} & \textbf{Attempts, in order} \\
+\midrule
+.docx, .odt with notes & Pandoc (ratio 0.9), Docling, MarkItDown \\
+.docx, .odt & Docling, Pandoc, MarkItDown \\
+.pptx, .odp & Docling, MarkItDown \\
+.doc, .rtf / .ppt, .pps & LibreOffice to .docx / .pptx (4 GB), then the rules above; ODF as second route \\
+.xlsx, .xls, .ods & our sheet converter, MarkItDown, Docling (120 s, 4 GB; 600 s, 6 GB above 5 MB) \\
+.xlsb & LibreOffice to .xlsx, then the sheet converter \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+No single tool is sufficient: Docling reconstructs structure best but cannot read binary formats; Pandoc is the only one that keeps footnote references in place; MarkItDown is light but flattens lists and merged cells; LibreOffice writes no Markdown but is the only reader for \texttt{.doc} and \texttt{.ppt}. Each tool is wrapped by an \emph{adapter} that fixes its systematic errors: heading levels, bold-only lines promoted to headings by a rule tuned on the tuning split, merged cells, list numbering, text boxes, and images passed through with their original bytes. \fig{fig:route} follows a \texttt{.doc} through the chain.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{fig_percorso_en.pdf}
+\caption{A \texttt{.doc} through the fallback chain: after every tool the text check; the first good output is written and the registry marks the file done. Schematic.}
+\label{fig:route}
+\end{figure}
+
+Performance-relevant details: Docling (3--10 s to start) is imported once in the fork server that spawns workers; Pandoc runs as a persistent server that receives documents on a pipe; LibreOffice stays up per worker and is driven over UNO, with its profile and temporary files inside the worker's scratch folder. Each input is copied once to local disk before conversion: the shared network disk served opens serially (2.6 ms alone, 145 ms with 64 concurrent requests).
+
+\textbf{Spreadsheets.} Generic tools treat a sheet as one grid, so side-by-side tables merge and two-row headers become data. Our converter reads values with calamine, finds blocks of non-empty cells, recognises title rows, composite headers and notes, and writes one table per block.
+
+\section{Fault tolerance}
+
+The registry is the only state between runs (\fig{fig:states}). Rerunning the same command skips files that are done and unchanged (same hash), requeues files left \texttt{in\_progress} by a hard kill with one more interruption, and retries failed files up to the attempt limit (2 attempts, 3 interruptions by default); files that exhaust either go to quarantine with the error class. A file lock prevents two runs on the same output.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{fig_ripresa_en.pdf}
+\caption{File states in the registry. Ctrl-C releases the files in progress; after \texttt{kill -9} they return to the queue on resume with one more interruption. Schematic.}
+\label{fig:states}
+\end{figure}
+
+During the 105,348-file run we injected three faults (\fig{fig:run}): Ctrl-C at 20\% (orderly stop in 60 s, no process left), \texttt{kill -9} of the whole pipeline at 45\% (216 in-progress files requeued, none lost), and killing a LibreOffice and a worker at 70\% (the run continued, the file moved to its next attempt). A final second pass found everything done in 18 s. On a 1,000-file integration run, the output after a \texttt{kill -9} and resume was byte-identical to an uninterrupted run. Reconverting 2,000 files gave identical bytes on the same day and 1,994 identical the next day (6 \texttt{.doc}/\texttt{.ppt} with date fields that LibreOffice recomputes).
+
+\begin{figure}[h]
+\centering
+\includegraphics{fig_prova100k_en.pdf}
+\caption{The 105,348-file run with 64 workers: files finished over time. The first 18 minutes are the scan; dashed lines mark the injected faults. 18 December 2026.}
+\label{fig:run}
+\end{figure}
+
+\section{Images}
+
+Adapters return every image with its original bytes (Docling, Pandoc and MarkItDown are patched not to re-encode them). Format and size come from the header; images below 64 px per side are dropped as decorative; the rest are stored once per hash in \texttt{OUTPUT/\_immagini/} and linked from the Markdown. A separate phase (\texttt{siia43.cli images}) reads them with Qwen3-VL-8B on vLLM. A single prompt with a JSON schema returns the kind (text or picture) and the content. A transcription is used only if RapidOCR finds at least 60\% of its words (formulas in LaTeX are exempt, since OCR cannot match them); otherwise the image stays a link with the visible words in the alt text (\fig{fig:img}). Image state lives in the same registry, so the phase resumes after interruptions.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{fig_immagini_en.pdf}
+\caption{The path of an image: stored once and linked by the conversion, then read by the model; text-only images that pass the OCR check replace their link.}
+\label{fig:img}
+\end{figure}
+
+The model was chosen on 420 images sampled from the corpus, labelled by hand and split into tuning and measurement halves. On the measurement half (210 images, 22 text), with text as the positive class:
+
+\begin{center}\small
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Model} & \textbf{Precision} & \textbf{Recall} & \textbf{CER} & \textbf{Images/s (1 GPU)} \\
+\midrule
+Qwen3-VL-2B & 0.23 & 0.82 & 9.9\% & -- \\
+Qwen3-VL-4B & 0.69 & 0.91 & 9.8\% & 12 \\
+Qwen3-VL-8B & 0.70 & 0.86 & 5.2\% & 10 \\
+RapidOCR alone & -- & -- & 10.8\% & -- \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Throughput depended on batching more than on the model: with batches of 64 every call waited for its longest answer (2.4 images/s). With batches of 512, and with preparation (rasterising EMF/WMF, decoding), inference and the OCR check running on different batches in a three-stage pipeline per GPU, the 287,096 unique images of the large corpus took 6.25 hours on two H200 GPUs (13 images/s): 29,245 transcribed, 2,407 transcriptions rejected by the OCR check, 120 corrupt files quarantined, 32,102 Markdown files rewritten.
+
+\section{Evaluation}
+
+\textbf{Fidelity.} Two levels. On synthetic documents with known structure the adapters reach the maximum on every metric, which shows the pipeline loses nothing the tool reads. The figure that matters is on real files with a hand-checked reference: 60 documents and presentations and 60 spreadsheets from public corpora (GovDocs1, NapierOne, Enron, Italian public documents), split into a tuning half (rules may change) and a measurement half (numbers only). Metrics, after parsing both Markdown files with the same parser: \emph{text}, 1 minus the normalised edit distance; \emph{words}, F1 on words ignoring order; \emph{headings} and \emph{lists}, F1 on items with level, type, text and order; \emph{tables}, mean TEDS; for sheets, the share of cells in the right place.
+
+\begin{figure}[h]
+\centering
+\begin{minipage}[c]{0.49\textwidth}\centering
+\includegraphics[width=\linewidth]{fig_fedelta_en.pdf}
+\end{minipage}\hfill
+\begin{minipage}[c]{0.49\textwidth}\centering
+\includegraphics[width=\linewidth]{fig_fogli_confronto_en.pdf}
+\end{minipage}
+\caption{Left: pipeline fidelity on the real documents and presentations of the measurement half, per format (1 = identical to the reference). Right: cells in the right place on the real spreadsheets of the measurement half, our converter vs.\ the other tools.}
+\label{fig:fid}
+\end{figure}
+
+Text arrives almost entirely (word F1 0.98 on documents, 0.95 on presentations). Headings are the weak point: real documents rarely use heading styles; the bold-line rule raised heading F1 on \texttt{.docx} from 0.17 to 0.51. On sheets our converter places 54--63\% of cells correctly, other tools 20--32\%.
+
+\textbf{Tool comparison.} On the same 105,348 files with the same workers, Docling alone converts 33.7\% and MarkItDown alone 45.1\%, against 95.3\% for the pipeline (\fig{fig:cmp}).
+
+\begin{figure}[h]
+\centering
+\includegraphics{fig_confronto_en.pdf}
+\caption{Share of files converted per format: the pipeline, Docling alone and MarkItDown alone, same files and workers. File counts under each format. 18 December 2026.}
+\label{fig:cmp}
+\end{figure}
+
+\textbf{Throughput.} On a fixed sample of documents and presentations, speed scales almost linearly up to 32 workers and is then limited by memory bandwidth (a plain memory copy is twice as slow with 64 processes as with 32); peak memory with 64 workers is 58.6 GB (\fig{fig:scale}). On the large corpus the steady rate is 32 files/s, a third of the sample, because 47,817 files are legacy formats that go through LibreOffice.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.55\textwidth]{fig_scalabilita_en.pdf}
+\caption{Documents per second vs.\ workers on a fixed sample; dashed: linear scaling from one worker. 64-CPU, 125 GB server, December 2026.}
+\label{fig:scale}
+\end{figure}
+
+\section{Limitations}
+
+\begin{itemize}
+\item References: 60 documents, 60 sheets and 420 images, each annotated once; a second independent annotation would measure their reliability.
+\item Headings made only by formatting (underline, larger font) are not recovered from the tools' Markdown; it would require reading run formatting from the file.
+\item Form-like sheets and dashboards cause most of the misplaced cells.
+\item About 3 in 10 images the model calls text are pictures with words: the Markdown keeps the words, the image file stays in \texttt{\_immagini}. Tables inside images often come out flattened.
+\item Charts drawn by Word or PowerPoint are not images in the file and are not converted.
+\end{itemize}
+
+\section{Usage and contributions}
+
+\texttt{python -m siia43.cli run INPUT OUTPUT -{}-workers 64} converts a folder; \texttt{python -m siia43.cli images OUTPUT -{}-gpu 0,1} reads the images (vLLM environment in \texttt{SIIA43\_GPU\_PYTHON}); \texttt{python -m siia43.web} opens a test page to upload files, stop, kill and resume a run and inspect each file. State, log and report are in \texttt{OUTPUT/\_siia43}. The test suite has 238 tests. License: MIT.
+
+\textbf{Antonio}: sheet converter, scan, registry, log, report, CLI, web page, sheet evaluation; for images: registry, CLI, web page, images in sheets, reference set and measurement. \textbf{Michele}: Docling, Pandoc and MarkItDown adapters, router, workers, LibreOffice, checks, atomic writes, document and presentation evaluation, the 100,000-file run, image extraction and the VLM reading phase. \textbf{Together}: tool analysis, proposal, contracts, model choice.
+
+\end{document}

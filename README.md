@@ -8,6 +8,8 @@ La pipeline prende una cartella di documenti Office e OpenDocument e scrive un f
 
 La relazione completa è [`report/main.pdf`](report/main.pdf) (26 pagine): introduzione, documenti e presentazioni, fogli di calcolo e registro, conclusioni.
 
+**Technical report in English (6 pages): [`report/technical-report.pdf`](report/technical-report.pdf)**: architecture, routing, fault tolerance, images, evaluation.
+
 ## I requisiti del task e dove sono soddisfatti
 
 La consegna del prof è in [`docs/consegna-del-prof.txt`](docs/consegna-del-prof.txt).
